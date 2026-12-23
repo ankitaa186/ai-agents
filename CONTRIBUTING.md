@@ -16,15 +16,20 @@ Thank you for your interest in contributing to the AI scrum team project. This g
 
 ## How the Project Works
 
-This is not a traditional software project. There is no application code, no build step, and no runtime dependencies. The entire project is **prompt engineering** expressed as Markdown files.
+The runtime is prompt-based, with no application server. Shared Markdown in
+`agents/` and `shared/` is rendered with host adapters into checked-in packages
+under `generated/`. Rebuilding needs Python 3; installing needs Bash. Tests use
+Python 3.11+ for its standard-library TOML parser.
 
-Each agent is a `.md` file that lives in `agents/` and gets installed to `~/.claude/agents/`. Claude Code loads these files as agent definitions. The shared conventions are documented in `PROTOCOL.md`, which serves as a design reference (it is not installed).
+Edit sources, run `python3 scripts/build.py`, and include regenerated output in
+the same change. `PROTOCOL.md` documents the contract; `shared/coordination.md`
+is the shared instruction fragment inlined into installed definitions.
 
 ## Agent File Format
 
 Every agent file in `agents/` is a Markdown document with two parts:
 
-1. **YAML frontmatter** -- metadata between `---` fences at the top of the file. This includes fields like the agent's name, description, and any tool permissions.
+1. **YAML frontmatter** -- metadata between `---` fences at the top of the file. Use simple one-line `name`, `description`, and `color` fields. Host model settings belong in `adapters/models.json`.
 
 2. **Instructions body** -- the Markdown content after the frontmatter. This is the prompt that defines the agent's personality, responsibilities, workflows, and interaction patterns.
 
@@ -62,25 +67,25 @@ If you are unsure whether a change is welcome, open an issue first to discuss it
 
 ## Testing Your Changes
 
-Since agent files are loaded by Claude Code at runtime, the testing process is manual:
+Run the automated distribution checks:
 
-1. **Install locally.** Copy the modified agent file(s) to `~/.claude/agents/`:
+```bash
+python3 scripts/build.py
+python3 scripts/build.py --check
+python3 -m unittest discover -s tests -v
+bash -n install.sh
+```
 
-   ```bash
-   cp agents/john.md ~/.claude/agents/john.md
-   ```
+Tests use temporary destinations and never install to your real home. To stage
+packages yourself, run `install.sh --target all --scope user
+--prefix /tmp/scrum-install --project /tmp/scratch-project` (create the scratch
+project first). Installation can migrate that project’s legacy state and memory
+names. `--prefix` alone does not isolate project-scoped installations. Do not copy raw role sources into host directories.
 
-2. **Open a test project.** Use a scratch project directory -- do not test against a production codebase.
-
-3. **Invoke the agent.** In Claude Code, address the agent by name (e.g., type `john, ...` in the chat) or pick it from the `/agents` menu, and exercise the workflows you changed. Agents are routed automatically based on their `description` and `<example>` blocks.
-
-4. **Verify behavior.** Confirm that:
-   - The agent responds according to its defined role.
-   - It follows the shared protocol conventions.
-   - It does not produce errors or break other agents' workflows.
-   - Any new workflows execute end-to-end.
-
-5. **Cross-agent testing.** If your change affects inter-agent communication (the message bus, status file, or handoff patterns), test at least one full interaction cycle between the relevant agents.
+For model behavior changes, follow [the live acceptance scenario](docs/verification.md).
+Invoke John as a main-session skill (`/john` in Claude, `$john` in Codex CLI),
+not from the `/agents` menu. Record what actually ran; package tests do not prove
+live model behavior.
 
 ## Pull Request Process
 
@@ -95,7 +100,7 @@ Since agent files are loaded by Claude Code at runtime, the testing process is m
 To add a new agent to the scrum team:
 
 1. **Create the agent file** in `agents/` following the [agent file format](#agent-file-format).
-2. **Register the agent in `PROTOCOL.md`** so other agents and contributors know it exists. Add it to the installation list and describe its role.
+2. **Register the agent in the builder, installer, and `PROTOCOL.md`** so other agents and contributors know it exists. Add it to the installation list and describe its role.
 3. **Define inter-agent boundaries.** Be explicit about what the new agent owns and how it communicates with existing agents (via the message bus, status file, or direct handoff).
 4. **Update `README.md`** to include the new agent in the team roster.
 5. **Test the agent in isolation** and then in combination with at least one other agent.
@@ -113,7 +118,7 @@ To add a new agent to the scrum team:
 Agent files are prompts, not code, but they still benefit from consistent standards:
 
 - **Clear instructions.** Write in direct, imperative language. Avoid ambiguity.
-- **Self-contained.** Each agent file should include everything Claude Code needs to fulfill that role. Do not rely on implicit knowledge.
+- **Self-contained.** Each generated agent file should include everything its host needs to fulfill that role; skills may bundle references. Do not rely on implicit knowledge.
 - **Project-agnostic.** Agents must work in any project directory. Never hard-code paths, project names, or technology-specific assumptions.
 - **Consistent structure.** Follow the existing section layout (Identity, Responsibilities, Workflows, etc.) so agents are easy to navigate and compare.
 - **Minimal scope.** Each agent should do one job well. If an agent's instructions exceed a reasonable length, consider whether it is doing too much.

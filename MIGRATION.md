@@ -1,5 +1,34 @@
 # Migrating to the Renamed Agents
 
+## Multi-host packages (unreleased)
+
+Run `./install.sh --target all` to install Claude Code and Codex support. The
+no-argument default is now `--target all --scope project`: both hosts in the
+selected repository. User-level installations are left untouched. Invoke `/john` in Claude's main conversation
+or select the john skill in Codex (`$john` in CLI). Do not select John as a worker
+from `/agents`. His legacy agent file remains a persona reference.
+
+Source `agents/*.md` files are now host-neutral inputs; install generated files,
+not those raw inputs. Updates back up modified installed files as `*.bak.*`.
+Review backups and carry desired customizations into shared sources before
+regenerating. Per-role models can still be customized in installed definitions.
+
+Keep your existing `.scrum/` tree. Status IDs, messages, and memory formats are
+unchanged. John now records specialist decisions centrally rather than having
+parallel specialists edit status/bus themselves. Stop old workers before upgrading
+or switching hosts. The installer reuses `.scrum/` or migrates one legacy
+`.claude/scrum/` or `.codex/scrum/` tree. If both legacy trees exist without shared
+state, it stops before writes; select `--state-source claude|codex` to migrate one
+and preserve the other. It never merges histories or overwrites colliding memory.
+
+Use `./install.sh --status` to inspect detected project/user installations and
+state migration without writing. Opt into `--target auto --scope auto` to
+maintain detected hosts in their existing locations. `--scope auto` reuses each
+host’s project install before its user install; `--scope user` selects user installs. `--reuse` preserves customized definitions and installs missing
+files. The project defaults to the Git root, or current directory outside Git;
+`--project /path/to/repo` selects a different repository.
+
+
 The agents have been renamed twice. In **v0.3.0** the six agents moved from real-person names to neutral
 names. In **v0.4.0** the Developer was renamed once more, from **Dev** to **Dave** (because "Dev" collided
 with the generic word for the role — "put a dev on it" could mean the agent or any developer). The roles,
@@ -30,7 +59,8 @@ git pull
 
 `install.sh` removes the old agent files from `~/.claude/agents/` (`fenny.md` / `disha.md` / `parminder.md` /
 `david.md` / `dev.md` / `harpreet.md` / `murat.md`) and installs the six current files. (Doing it by hand
-instead? Delete those files and copy the new ones from `agents/`.)
+instead? Preserve customizations and copy the generated files from `generated/claude/`,
+including the main-session skill.)
 
 Verify:
 
@@ -45,8 +75,8 @@ Each project where you used the team has a `.scrum/` directory with per-agent me
 name (`.scrum/memory/.fenny.md`, `.scrum/memory/.dev.md`, etc.). You do **not** need to touch these by hand —
 there are two ways they get migrated, and both are idempotent:
 
-- **`./install.sh`** migrates the `.scrum/` of the project it is run *from*. If you run the installer inside
-  a project directory, that project is migrated as part of the install.
+- **`./install.sh`** migrates the selected project’s `.scrum/` (Git root by default,
+  or `--project`). It can first relocate a single legacy host state directory.
 - **Invoking John** migrates the project he boots in. The first time you invoke **John** in a project, he
   detects old-named memory files and renames them, preserving each agent's accumulated memory:
 

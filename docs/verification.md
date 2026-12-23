@@ -1,0 +1,100 @@
+# Verification
+
+## Automated checks
+
+Run from the source checkout with Python 3.11+ and Bash:
+
+```bash
+python3 scripts/build.py
+python3 scripts/build.py --check
+python3 -m unittest discover -s tests -v
+bash -n install.sh
+```
+
+The suite renders/compares packages, parses the Codex TOML, checks that native
+and fallback roles agree, and installs into temporary home-like directories.
+It exercises default Claude, Codex, both targets, repeated install, customized
+file backups, targeted uninstall, cancellation, legacy agents, memory collisions,
+invalid options, symlink destinations, and missing package preflight. It also
+covers default installation of both hosts at project scope, explicit automatic
+target/scope detection, both hosts in one repository, mixed
+project/user installs, customized-file reuse, missing-file repair, read-only
+inspection, legacy state relocation, competing state trees, and Git-root resolution. It does
+not contact model APIs or modify real user agent installations.
+
+## Live acceptance test (manual, requires both clients)
+
+These are acceptance instructions, not a record of a completed live test.
+Use a disposable Git project with a small program and a local test runner.
+Install the generated packages using the normal installer or an isolated profile
+supported by the client. Record the client version and selected model.
+
+1. Start Claude Code in the scratch project. Invoke `/john initialize the scrum
+   team for this project`. Verify five real specialist results and the `.scrum/`
+   memories, not just five names in a response. Verify `Boot readiness` in John's
+   memory records actual workspace/host, role sources, checks run, open issues,
+   and the readiness outcome. Confirm that orientation preserved existing edits
+   and did not install dependencies or change production code.
+2. Ask John to implement a tiny feature (for example, reject negative quantities
+   in an existing total-price function). Verify Penny's acceptance criteria,
+   Aria's ready verdict, Dave's implementation, Remy's independent review, and
+   Tess's test evidence. Inspect actual code and execute the tests yourself.
+3. Finish/stop workers and checkpoint. Close that session. Open Codex in the same
+   checkout and select the john skill (`$john` in CLI). Ask it to resume and report
+   sprint status. Verify existing IDs, memory, and history are preserved.
+4. Complete another small story through the Codex team. Verify real subagents,
+   allowed concurrency, and each stage's actual evidence. Repeat the handoff back
+   to Claude Code. A successful resume must not reinitialize or truncate state.
+5. Exercise a rejection, a failing test, and a repeated worker result. Verify
+   failed handoffs return to implementation, cycles increment once per assignment,
+   and three failed cycles escalate rather than running indefinitely.
+6. Dispatch independent work in parallel. Verify only John writes status/bus and
+   only the assigned writer updates each role's memory. Check that reviews see
+   integrated changes and that shared-checkout branches are not switched under
+   active workers.
+
+For ChatGPT, install the packaged skill through a supported account workflow and
+use an accessible disposable workspace. Verify role references can be read and
+real delegation works when available. In a chat without execution/delegation,
+verify the skill reports the limitation and provides its own planning analysis,
+without fabricated specialist dialogue or test results. Download/carry the code
+and `.scrum/` together to test a hosted-to-local handoff.
+
+## First-boot edge cases
+
+Use separate disposable fixtures for these scenarios:
+
+- Both Claude and Codex definitions plus one populated `.scrum/`: verify the LLM
+  uses the active host tools, reuses history, and preserves the other setup.
+- Two populated legacy trees without `.scrum/`: verify it preserves both and
+  resolves the intended history before mutation, unless the user already chose.
+- A migrated sprint with one role memory missing: recover that memory without
+  replacing stories or claiming a new empty project.
+- Missing status but existing bus/memory: propose reconstruction from evidence;
+  do not silently initialize an empty backlog.
+- Read-only workspace or unavailable delegation: report precisely what can run;
+  do not claim persisted readiness or real specialist results.
+- Missing optional browser tools and an unrelated baseline test failure: record
+  the affected capabilities rather than blocking all planning automatically.
+- Repeat status request after successful boot: do not respawn all specialists.
+  Switch hosts: verify a small real delegation check before trusting old readiness.
+
+These are behavioral acceptance scenarios, not automated LLM evaluation results.
+
+## Compatibility boundaries
+
+- Installed custom agents and skills must be supported by the actual client.
+- OpenAI fallback role references support hosts with general subagents but no
+  named custom-agent selector. They do not add delegation to a host without it.
+- State-write serialization is an instruction contract, not an enforced lock.
+  Simultaneous orchestrators on the same project are unsupported.
+- Plugin packaging is not publication, account installation, or directory approval.
+- Selecting Claude and Codex targets does not mix providers within one session.
+
+Official format references:
+
+- [OpenAI custom agents](https://learn.chatgpt.com/docs/agent-configuration/subagents)
+- [OpenAI skills](https://learn.chatgpt.com/docs/build-skills)
+- [OpenAI plugin migration](https://developers.openai.com/plugins/guides/submit-claude-plugin)
+- [Claude subagents](https://code.claude.com/docs/en/sub-agents)
+- [Claude skills](https://code.claude.com/docs/en/skills)

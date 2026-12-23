@@ -14,397 +14,281 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
-# install.sh — Install AI Scrum Team agents into ~/.claude/agents/
-#
-# Usage:
-#   ./install.sh              Install or update agents
-#   ./install.sh --update     Same as above (explicit)
-#   ./install.sh --uninstall  Remove installed agents
-#   ./install.sh --help       Show usage information
-
+# Install generated Claude Code / Codex packages; no Python needed at install time.
 set -euo pipefail
-
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-AGENTS_SRC_DIR="${SCRIPT_DIR}/agents"
-AGENTS_DEST_DIR="${HOME}/.claude/agents"
+TARGET=all
+SCOPE=project
+ACTION=install
+REUSE=false
+PREFIX="${HOME}"
+PROJECT="${PWD}"
+CUSTOM_PREFIX=false
+CUSTOM_PROJECT=false
+STATE_SOURCE=auto
+ASSUME_YES=false
+ROLES=(penny aria dave remy tess)
+LEGACY=(fenny disha parminder david dev harpreet murat)
+SOURCES=()
+DESTINATIONS=()
+HOSTS=()
 
-# The six agent files that make up the AI scrum team.
-AGENT_FILES=(
-  "john.md"
-  "penny.md"
-  "aria.md"
-  "dave.md"
-  "remy.md"
-  "tess.md"
-)
+usage() {
+  cat <<'USAGE'
+AI Scrum Team installer
+Usage: ./install.sh [--target auto|claude|codex|all] [--scope auto|user|project]
+                    [--project DIRECTORY] [--prefix DIRECTORY]
+                    [--update|--reuse|--uninstall|--status] [--yes]
+                    [--state-source claude|codex] [--version|--help]
 
-# Agent display metadata: name | role | color-code
-AGENT_META=(
-  "john|Scrum Master & Orchestrator|green"
-  "penny|Product Manager|blue"
-  "aria|Architect|cyan"
-  "dave|Developer|yellow"
-  "remy|Code Reviewer|red"
-  "tess|Tester|magenta"
-)
-
-# Legacy agent filenames from earlier releases: the v0.3.0 rename (Fenny/Disha/
-# Parminder/David/Harpreet/Murat) and the v0.4.0 Dev->Dave rename (dev.md). Removed
-# on install and uninstall so old files never linger in ~/.claude/agents/.
-OLD_AGENT_FILES=(
-  "fenny.md"
-  "disha.md"
-  "parminder.md"
-  "david.md"
-  "dev.md"
-  "harpreet.md"
-  "murat.md"
-)
-
-# Legacy per-agent memory filename -> current filename, for migrating a project's
-# .scrum/memory/ after a rename. Covers the v0.3.0 real-name -> neutral-name rename
-# and the v0.4.0 Dev -> Dave rename (both .david.md and .dev.md map to .dave.md).
-# Each pair is applied independently — renamed only when the old file exists and the
-# new one does not — so a project from any prior version lands on the current names.
-MEMORY_RENAMES=(
-  ".fenny.md:.john.md"
-  ".disha.md:.penny.md"
-  ".parminder.md:.aria.md"
-  ".david.md:.dave.md"
-  ".dev.md:.dave.md"
-  ".harpreet.md:.remy.md"
-  ".murat.md:.tess.md"
-)
-
-# ---------------------------------------------------------------------------
-# Color support
-# ---------------------------------------------------------------------------
-
-setup_colors() {
-  if [[ -t 1 ]] && [[ -z "${NO_COLOR:-}" ]] && [[ "${TERM:-}" != "dumb" ]]; then
-    BOLD="\033[1m"
-    RESET="\033[0m"
-    RED="\033[31m"
-    GREEN="\033[32m"
-    YELLOW="\033[33m"
-    BLUE="\033[34m"
-    MAGENTA="\033[35m"
-    CYAN="\033[36m"
-    DIM="\033[2m"
-  else
-    BOLD="" RESET="" RED="" GREEN="" YELLOW="" BLUE="" MAGENTA="" CYAN="" DIM=""
-  fi
-}
-
-# Map color names to ANSI codes for agent display.
-color_for() {
-  case "$1" in
-    red)     printf '%b' "${RED}" ;;
-    green)   printf '%b' "${GREEN}" ;;
-    yellow)  printf '%b' "${YELLOW}" ;;
-    blue)    printf '%b' "${BLUE}" ;;
-    magenta) printf '%b' "${MAGENTA}" ;;
-    cyan)    printf '%b' "${CYAN}" ;;
-    *)       printf '%b' "${RESET}" ;;
-  esac
-}
-
-# ---------------------------------------------------------------------------
-# Output helpers
-# ---------------------------------------------------------------------------
-
-info()    { printf "${BOLD}${BLUE}==>${RESET} %s\n" "$1"; }
-success() { printf "${BOLD}${GREEN} ✓${RESET}  %s\n" "$1"; }
-warn()    { printf "${BOLD}${YELLOW} !${RESET}  %s\n" "$1" >&2; }
-error()   { printf "${BOLD}${RED} ✗${RESET}  %s\n" "$1" >&2; }
-
-# ---------------------------------------------------------------------------
-# Version detection
-# ---------------------------------------------------------------------------
-
-get_version() {
-  local version_file="${SCRIPT_DIR}/VERSION"
-  if [[ -f "${version_file}" ]]; then
-    cat "${version_file}"
-  else
-    echo "dev"
-  fi
-}
-
-# ---------------------------------------------------------------------------
-# Preflight checks
-# ---------------------------------------------------------------------------
-
-check_claude_cli() {
-  if command -v claude >/dev/null 2>&1; then
-    success "Claude Code CLI detected"
-  else
-    warn "Claude Code CLI not found in PATH"
-    warn "Install it from https://docs.anthropic.com/en/docs/claude-code"
-    warn "Agents will be installed but won't work without the CLI"
-    echo ""
-  fi
-}
-
-check_source_agents() {
-  if [[ ! -d "${AGENTS_SRC_DIR}" ]]; then
-    error "Source agents directory not found: ${AGENTS_SRC_DIR}"
-    error "Run this script from the project root"
-    exit 1
-  fi
-
-  local missing=()
-  for file in "${AGENT_FILES[@]}"; do
-    if [[ ! -f "${AGENTS_SRC_DIR}/${file}" ]]; then
-      missing+=("${file}")
-    fi
-  done
-
-  if [[ ${#missing[@]} -gt 0 ]]; then
-    warn "Missing agent files (will skip): ${missing[*]}"
-  fi
-}
-
-# ---------------------------------------------------------------------------
-# Install
-# ---------------------------------------------------------------------------
-
-do_install() {
-  local version
-  version="$(get_version)"
-
-  echo ""
-  printf "${BOLD}  AI Scrum Team Installer${RESET}"
-  if [[ "${version}" != "dev" ]]; then
-    printf "  ${DIM}v%s${RESET}" "${version}"
-  fi
-  echo ""
-  echo ""
-
-  check_claude_cli
-  check_source_agents
-
-  # Ensure destination directory exists.
-  if [[ ! -d "${AGENTS_DEST_DIR}" ]]; then
-    info "Creating ${AGENTS_DEST_DIR}"
-    mkdir -p "${AGENTS_DEST_DIR}"
-  fi
-
-  info "Installing agents to ${AGENTS_DEST_DIR}"
-  echo ""
-
-  local installed=0
-  local skipped=0
-  local updated=0
-  local removed=0
-
-  # Remove any legacy-named agent files from before the v0.3.0 rename so a
-  # re-install replaces the old team instead of leaving stale duplicates behind.
-  for old in "${OLD_AGENT_FILES[@]}"; do
-    if [[ -f "${AGENTS_DEST_DIR}/${old}" ]]; then
-      rm -f "${AGENTS_DEST_DIR}/${old}"
-      printf "  ${DIM}[  --  ]${RESET}  %s ${DIM}(removed legacy file)${RESET}\n" "${old}"
-      removed=$((removed + 1))
-    fi
-  done
-
-  for meta in "${AGENT_META[@]}"; do
-    IFS='|' read -r name role color <<< "${meta}"
-    local file="${name}.md"
-    local src="${AGENTS_SRC_DIR}/${file}"
-    local dest="${AGENTS_DEST_DIR}/${file}"
-    local c
-    c="$(color_for "${color}")"
-
-    if [[ ! -f "${src}" ]]; then
-      printf "  ${DIM}[ skip ]${RESET}  %s — source file not found\n" "${name}"
-      skipped=$((skipped + 1))
-      continue
-    fi
-
-    if [[ -f "${dest}" ]] && diff -q "${src}" "${dest}" >/dev/null 2>&1; then
-      printf "  ${DIM}[  up  ]${RESET}  ${c}%-12s${RESET} %s ${DIM}(already current)${RESET}\n" "${name}" "${role}"
-      skipped=$((skipped + 1))
-      continue
-    fi
-
-    if [[ -f "${dest}" ]]; then
-      cp "${src}" "${dest}"
-      printf "  ${BOLD}[  !!  ]${RESET}  ${c}%-12s${RESET} %s ${DIM}(updated)${RESET}\n" "${name}" "${role}"
-      updated=$((updated + 1))
-    else
-      cp "${src}" "${dest}"
-      printf "  ${BOLD}[  ++  ]${RESET}  ${c}%-12s${RESET} %s\n" "${name}" "${role}"
-      installed=$((installed + 1))
-    fi
-  done
-
-  echo ""
-  echo "  ─────────────────────────────────────────"
-  printf "  ${GREEN}%d installed${RESET}  ${YELLOW}%d updated${RESET}  ${DIM}%d unchanged${RESET}  ${DIM}%d legacy removed${RESET}\n" \
-    "${installed}" "${updated}" "${skipped}" "${removed}"
-  echo ""
-
-  if [[ $((installed + updated)) -gt 0 ]]; then
-    info "Agents are ready. Use them in Claude Code with: /agents"
-  else
-    info "Everything is already up to date."
-  fi
-
-  # Migrate the memory of the project this installer was run from (if any). Other
-  # projects migrate automatically the first time John boots in them.
-  migrate_project "${PWD}"
-  info "Other projects migrate automatically the first time you invoke John there."
-
-  echo ""
-}
-
-# ---------------------------------------------------------------------------
-# Uninstall
-# ---------------------------------------------------------------------------
-
-do_uninstall() {
-  echo ""
-  printf "${BOLD}  AI Scrum Team Uninstaller${RESET}\n"
-  echo ""
-
-  local found=()
-  for file in "${AGENT_FILES[@]}" "${OLD_AGENT_FILES[@]}"; do
-    if [[ -f "${AGENTS_DEST_DIR}/${file}" ]]; then
-      found+=("${file}")
-    fi
-  done
-
-  if [[ ${#found[@]} -eq 0 ]]; then
-    info "No AI Scrum Team agents found in ${AGENTS_DEST_DIR}"
-    echo ""
-    return 0
-  fi
-
-  info "The following agents will be removed from ${AGENTS_DEST_DIR}:"
-  echo ""
-  for file in "${found[@]}"; do
-    printf "    - %s\n" "${file}"
-  done
-  echo ""
-
-  # Prompt for confirmation.
-  printf "  ${BOLD}Continue? [y/N]${RESET} "
-  read -r confirm
-  if [[ "${confirm}" != "y" && "${confirm}" != "Y" ]]; then
-    warn "Uninstall cancelled"
-    echo ""
-    return 0
-  fi
-
-  echo ""
-
-  for file in "${found[@]}"; do
-    rm "${AGENTS_DEST_DIR}/${file}"
-    success "Removed ${file}"
-  done
-
-  echo ""
-  info "Uninstall complete."
-  echo ""
-}
-
-# ---------------------------------------------------------------------------
-# Per-project memory migration (v0.3.0 agent rename)
-# ---------------------------------------------------------------------------
-
-# Rename legacy per-agent memory files in the project's .scrum/memory/ to the new
-# agent names. Idempotent: a file is renamed only when the old name exists and the
-# new one does not. Silent when there is nothing to do; a missing project is fine.
-migrate_project() {
-  local dir="$1"
-  local mem="${dir}/.scrum/memory"
-
-  [[ -d "${mem}" ]] || return 0
-
-  local moved=0 pair old new
-  for pair in "${MEMORY_RENAMES[@]}"; do
-    old="${mem}/${pair%%:*}"
-    new="${mem}/${pair##*:}"
-    if [[ -f "${old}" && ! -f "${new}" ]]; then
-      mv "${old}" "${new}"
-      moved=$((moved + 1))
-    fi
-  done
-
-  if [[ ${moved} -gt 0 ]]; then
-    success "Migrated ${moved} legacy memory file(s) in ${mem}"
-  fi
-  return 0
-}
-
-# ---------------------------------------------------------------------------
-# Usage
-# ---------------------------------------------------------------------------
-
-show_help() {
-  local version
-  version="$(get_version)"
-
-  cat <<USAGE
-
-  ${BOLD}AI Scrum Team Installer${RESET}  ${DIM}v${version}${RESET}
-
-  ${BOLD}Usage:${RESET}
-    ./install.sh              Install/update agents; migrate the current project
-    ./install.sh --update     Same as default install (explicit)
-    ./install.sh --uninstall  Remove installed agents
-    ./install.sh --help       Show this help message
-
-  ${BOLD}Agents:${RESET}
-    john        Scrum Master & Orchestrator
-    penny       Product Manager
-    aria        Architect
-    dave        Developer
-    remy        Code Reviewer
-    tess        Tester
-
-  ${BOLD}Files:${RESET}
-    Source:      ./agents/*.md
-    Destination: ~/.claude/agents/
-
-  ${BOLD}Migration (v0.3.0 / v0.4.0 renames):${RESET}
-    A normal install migrates the current project's .scrum/ memory to the new
-    agent names. Other projects migrate the first time you invoke John there.
-
+Default: install both Claude and Codex in the selected project
+(--target all --scope project). No user-level installation is changed.
+With --target auto: maintain detected scrum installations for either/both hosts;
+if none exist, install Claude for backward compatibility. Use --target all
+when adding both hosts. Empty host directories do not count as installations.
+With --scope auto: reuse each host's project install first, then user install.
+A new host uses project scope if either host already has a project install;
+otherwise it uses user scope. Explicit --scope overrides this selection.
+Project defaults to the current Git root, or current directory outside Git.
+--prefix stages user installs under a home-like directory; it does not change
+--project. Without --prefix, Codex agents honor CODEX_HOME.
+Matching files are reused. Changed files are backed up before updating.
+--reuse also keeps differing installed files and fills missing package files.
+--status reports detection and the plan without writing anything.
+Install reuses shared .scrum, or moves a single legacy .claude/scrum or
+.codex/scrum into it. Competing legacy states require --state-source; the other
+is preserved, never merged. Uninstall never changes project runtime data.
+ChatGPT package: generated/chatgpt/ai-scrum-team (not published/installed).
 USAGE
 }
 
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
-
-main() {
-  setup_colors
-
-  case "${1:-}" in
-    --help|-h)
-      show_help
-      exit 0
-      ;;
-    --uninstall)
-      do_uninstall
-      exit 0
-      ;;
-    --update|"")
-      do_install
-      exit 0
-      ;;
-    *)
-      error "Unknown option: $1"
-      show_help
-      exit 1
-      ;;
+value_error() { echo "$1" >&2; exit 2; }
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --target|--scope|--project|--prefix|--state-source)
+      [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || value_error "Missing value for $1"
+      case "$1" in
+        --target) TARGET="$2" ;;
+        --scope) SCOPE="$2" ;;
+        --project) PROJECT="$2"; CUSTOM_PROJECT=true ;;
+        --prefix) PREFIX="$2"; CUSTOM_PREFIX=true ;;
+        --state-source) STATE_SOURCE="$2" ;;
+      esac
+      shift 2 ;;
+    --update) ACTION=install; REUSE=false; shift ;;
+    --reuse) ACTION=install; REUSE=true; shift ;;
+    --uninstall) ACTION=uninstall; shift ;;
+    --status) ACTION=status; shift ;;
+    --yes) ASSUME_YES=true; shift ;;
+    --version) cat "${SCRIPT_DIR}/VERSION"; exit 0 ;;
+    --help|-h) usage; exit 0 ;;
+    *) value_error "Unknown option: $1" ;;
   esac
+done
+case "${TARGET}" in auto|claude|codex|all) ;; *) value_error "Invalid target: ${TARGET}" ;; esac
+case "${SCOPE}" in auto|user|project) ;; *) value_error "Invalid scope: ${SCOPE}" ;; esac
+case "${STATE_SOURCE}" in auto|claude|codex) ;; *) value_error "Invalid state source: ${STATE_SOURCE}" ;; esac
+[[ -d "${PROJECT}" ]] || value_error "Project directory not found: ${PROJECT}"
+if [[ "${CUSTOM_PROJECT}" == false ]] && command -v git >/dev/null 2>&1; then
+  PROJECT="$(git -C "${PROJECT}" rev-parse --show-toplevel 2>/dev/null || printf '%s' "${PROJECT}")"
+fi
+PROJECT="$(cd "${PROJECT}" && pwd -P)"
+[[ "${PREFIX}" == /* ]] || PREFIX="${PWD}/${PREFIX}"
+USER_CODEX="${PREFIX}/.codex"
+if [[ "${CUSTOM_PREFIX}" == false ]]; then USER_CODEX="${CODEX_HOME:-${USER_CODEX}}"; fi
+
+# Detect this team's files, not just another tool's .claude/.codex directory.
+has_claude() {
+  local base="$1" role
+  [[ -e "${base}/skills/john/SKILL.md" || -L "${base}/skills/john/SKILL.md" ]] && return 0
+  for role in john "${ROLES[@]}" "${LEGACY[@]}"; do
+    [[ -e "${base}/agents/${role}.md" || -L "${base}/agents/${role}.md" ]] && return 0
+  done
+  return 1
+}
+has_codex() {
+  local base="$1" skills="$2" role
+  [[ -e "${skills}/john/SKILL.md" || -L "${skills}/john/SKILL.md" ]] && return 0
+  for role in "${ROLES[@]}"; do
+    [[ -e "${base}/agents/ai-scrum-${role}.toml" || -L "${base}/agents/ai-scrum-${role}.toml" ]] && return 0
+    [[ -e "${skills}/john/references/${role}.md" || -L "${skills}/john/references/${role}.md" ]] && return 0
+  done
+  return 1
+}
+CLAUDE_PROJECT=false CLAUDE_USER=false CODEX_PROJECT=false CODEX_USER=false
+if has_claude "${PROJECT}/.claude"; then CLAUDE_PROJECT=true; fi
+if has_claude "${PREFIX}/.claude"; then CLAUDE_USER=true; fi
+if has_codex "${PROJECT}/.codex" "${PROJECT}/.agents/skills"; then CODEX_PROJECT=true; fi
+if has_codex "${USER_CODEX}" "${PREFIX}/.agents/skills"; then CODEX_USER=true; fi
+printf 'Detected Claude scrum files: project=%s user=%s\n' "${CLAUDE_PROJECT}" "${CLAUDE_USER}"
+printf 'Detected Codex scrum files: project=%s user=%s\n' "${CODEX_PROJECT}" "${CODEX_USER}"
+echo "Project state root: ${PROJECT}"
+
+if [[ "${TARGET}" == auto ]]; then
+  # Explicit scope limits which existing installs automatic selection maintains.
+  if [[ "${SCOPE}" != user && "${CLAUDE_PROJECT}" == true ]] || [[ "${SCOPE}" != project && "${CLAUDE_USER}" == true ]]; then HOSTS+=(claude); fi
+  if [[ "${SCOPE}" != user && "${CODEX_PROJECT}" == true ]] || [[ "${SCOPE}" != project && "${CODEX_USER}" == true ]]; then HOSTS+=(codex); fi
+  if [[ ${#HOSTS[@]} -eq 0 && "${ACTION}" != uninstall ]]; then HOSTS=(claude); fi
+elif [[ "${TARGET}" == all ]]; then HOSTS=(claude codex)
+else HOSTS=("${TARGET}")
+fi
+
+add_file() {
+  SOURCES+=("${SCRIPT_DIR}/generated/$1")
+  DESTINATIONS+=("$2")
+}
+CLAUDE_DEST=""
+for host in "${HOSTS[@]}"; do
+  selected_scope="${SCOPE}"
+  if [[ "${SCOPE}" == auto ]]; then
+    if [[ "${host}" == claude ]]; then local_found="${CLAUDE_PROJECT}"; user_found="${CLAUDE_USER}"
+    else local_found="${CODEX_PROJECT}"; user_found="${CODEX_USER}"; fi
+    if [[ "${local_found}" == true ]]; then selected_scope=project
+    elif [[ "${user_found}" == true ]]; then selected_scope=user
+    elif [[ "${CLAUDE_PROJECT}" == true || "${CODEX_PROJECT}" == true ]]; then selected_scope=project
+    else selected_scope=user; fi
+    if [[ "${local_found}" == true && "${user_found}" == true ]]; then
+      echo "${host}: using project installation; user installation remains untouched."
+    fi
+  fi
+  echo "Plan: ${ACTION} ${host} (${selected_scope} scope)"
+  if [[ "${selected_scope}" == project ]]; then
+    base="${PROJECT}/.${host}"; skills="${PROJECT}/.agents/skills"
+  else
+    base="${PREFIX}/.claude"; skills="${PREFIX}/.agents/skills"
+    [[ "${host}" != codex ]] || base="${USER_CODEX}"
+  fi
+  if [[ "${host}" == claude ]]; then
+    CLAUDE_DEST="${base}"
+    for role in john "${ROLES[@]}"; do add_file "claude/agents/${role}.md" "${base}/agents/${role}.md"; done
+    add_file "claude/skills/john/SKILL.md" "${base}/skills/john/SKILL.md"
+  else
+    for role in "${ROLES[@]}"; do
+      add_file "codex/agents/ai-scrum-${role}.toml" "${base}/agents/ai-scrum-${role}.toml"
+      add_file "codex/skills/john/references/${role}.md" "${skills}/john/references/${role}.md"
+    done
+    add_file "codex/skills/john/SKILL.md" "${skills}/john/SKILL.md"
+  fi
+done
+
+# Decide state migration before any writes. Never merge two historical states.
+STATE_DEST="${PROJECT}/.scrum"
+MIGRATE_FROM=""
+STATE_ERROR=""
+STATE_PATHS=("${STATE_DEST}" "${PROJECT}/.claude/scrum" "${PROJECT}/.codex/scrum")
+if [[ "${ACTION}" != uninstall ]]; then
+  for state in "${STATE_PATHS[@]}"; do
+    if [[ -L "${state}" || ( -e "${state}" && ! -d "${state}" ) ]]; then
+      STATE_ERROR="State path must be a real directory: ${state}"
+    fi
+  done
+  if [[ -d "${STATE_DEST}" ]]; then
+    echo "Reuse shared state: ${STATE_DEST}"
+    for state in "${STATE_PATHS[@]:1}"; do
+      [[ ! -d "${state}" ]] || echo "Preserve separate legacy state (not merged): ${state}"
+    done
+    if [[ "${STATE_SOURCE}" != auto ]]; then
+      STATE_ERROR="Shared .scrum already exists; --state-source cannot replace it. Re-run without --state-source to reuse it."
+    fi
+  elif [[ "${STATE_SOURCE}" != auto ]]; then
+    MIGRATE_FROM="${PROJECT}/.${STATE_SOURCE}/scrum"
+    [[ -d "${MIGRATE_FROM}" ]] || STATE_ERROR="Selected legacy state does not exist: ${MIGRATE_FROM}"
+  elif [[ -d "${PROJECT}/.claude/scrum" && -d "${PROJECT}/.codex/scrum" ]]; then
+    STATE_ERROR="Both legacy state trees exist. Choose --state-source claude or --state-source codex; the other will be preserved."
+  elif [[ -d "${PROJECT}/.claude/scrum" ]]; then MIGRATE_FROM="${PROJECT}/.claude/scrum"
+  elif [[ -d "${PROJECT}/.codex/scrum" ]]; then MIGRATE_FROM="${PROJECT}/.codex/scrum"
+  else echo 'No existing scrum state; John will initialize it.'
+  fi
+  [[ -z "${MIGRATE_FROM}" ]] || echo "State migration: ${MIGRATE_FROM} -> ${STATE_DEST}"
+fi
+
+# Validate the complete requested package before touching any destination.
+for i in "${!SOURCES[@]}"; do
+  [[ -f "${SOURCES[$i]}" ]] || { echo "Missing generated file: ${SOURCES[$i]}; run python3 scripts/build.py" >&2; exit 1; }
+  dest="${DESTINATIONS[$i]}"
+  if [[ -L "${dest}" || ( -e "${dest}" && ! -f "${dest}" ) ]]; then
+    echo "Refusing to replace non-regular destination: ${dest}" >&2; exit 1
+  fi
+  if [[ ! -f "${dest}" ]]; then echo "Missing: ${dest}"
+  elif cmp -s -- "${SOURCES[$i]}" "${dest}"; then echo "Matching: ${dest}"
+  else echo "Different: ${dest}"; fi
+done
+if [[ -n "${STATE_ERROR}" ]]; then echo "${STATE_ERROR}" >&2; exit 1; fi
+[[ "${ACTION}" != status ]] || exit 0
+
+backup() {
+  local saved
+  saved="$(mktemp "$1.bak.XXXXXXXX")"
+  cp -p -- "$1" "${saved}"
+  echo "Backed up $1 to ${saved}"
 }
 
-main "$@"
+if [[ "${ACTION}" == uninstall ]]; then
+  [[ ${#DESTINATIONS[@]} -gt 0 ]] || { echo 'No scrum installation detected in the selected scope.'; exit 0; }
+  if [[ "${ASSUME_YES}" != true ]]; then
+    printf 'Remove the planned AI Scrum Team installation(s)? [y/N] '
+    read -r answer || answer=n
+    [[ "${answer}" == y || "${answer}" == Y ]] || { echo 'Uninstall cancelled'; exit 0; }
+  fi
+  for i in "${!SOURCES[@]}"; do
+    dest="${DESTINATIONS[$i]}"
+    if [[ -f "${dest}" ]]; then
+      if ! cmp -s -- "${SOURCES[$i]}" "${dest}"; then backup "${dest}"; fi
+      rm -- "${dest}"
+      echo "Removed ${dest}"
+    fi
+  done
+else
+  for i in "${!SOURCES[@]}"; do
+    src="${SOURCES[$i]}" dest="${DESTINATIONS[$i]}"
+    if [[ -f "${dest}" ]] && { [[ "${REUSE}" == true ]] || cmp -s -- "${src}" "${dest}"; }; then
+      echo "Reused ${dest}"
+      continue
+    fi
+    mkdir -p -- "$(dirname "${dest}")"
+    if [[ -f "${dest}" ]]; then backup "${dest}"; fi
+    staged="$(mktemp "${dest}.tmp.XXXXXXXX")"
+    cp -- "${src}" "${staged}"
+    chmod 644 "${staged}"
+    mv -- "${staged}" "${dest}"
+    echo "Installed ${dest}"
+  done
+fi
+
+if [[ -n "${CLAUDE_DEST}" ]]; then
+  for role in "${LEGACY[@]}"; do
+    legacy="${CLAUDE_DEST}/agents/${role}.md"
+    if [[ -f "${legacy}" && ! -L "${legacy}" ]]; then
+      if [[ "${ACTION}" == install && "${REUSE}" == true ]]; then
+        echo "Reused legacy definition: ${legacy} (use --update to retire old names)"
+        continue
+      fi
+      backup "${legacy}"
+      rm -- "${legacy}"
+    fi
+  done
+fi
+
+if [[ "${ACTION}" == install ]]; then
+  if [[ -n "${MIGRATE_FROM}" ]]; then
+    # Recheck before moving; installs and running John sessions must be serialized.
+    [[ ! -e "${STATE_DEST}" && ! -L "${STATE_DEST}" ]] || { echo 'State appeared during install; migration cancelled.' >&2; exit 1; }
+    mv -- "${MIGRATE_FROM}" "${STATE_DEST}"
+    echo "Migrated state to ${STATE_DEST}"
+    for state in "${STATE_PATHS[@]:1}"; do
+      [[ ! -d "${state}" ]] || echo "Preserved other legacy state: ${state}"
+    done
+  fi
+  for pair in fenny:john disha:penny parminder:aria david:dave dev:dave harpreet:remy murat:tess; do
+    old="${STATE_DEST}/memory/.${pair%%:*}.md"
+    new="${STATE_DEST}/memory/.${pair##*:}.md"
+    if [[ -f "${old}" && ! -L "${old}" ]]; then
+      if [[ -e "${new}" || -L "${new}" ]]; then echo "Preserved memory collision: ${old} and ${new}"
+      else mv -- "${old}" "${new}"; echo "Migrated ${old} to ${new}"; fi
+    fi
+  done
+  [[ -z "${CLAUDE_DEST}" ]] || echo 'Claude Code: invoke /john in the main conversation; do not select John via /agents.'
+  for host in "${HOSTS[@]}"; do
+    [[ "${host}" != codex ]] || echo 'Codex: select the john skill (CLI: $john). Restart the session if new agents are not discovered.'
+  done
+fi

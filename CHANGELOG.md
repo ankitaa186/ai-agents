@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+- Default installation to `--target all --scope project`; retain explicit
+  `--target auto --scope auto` for detection-based selection.
+
+- Add LLM first-boot orientation: verify workspace, active host/tools, role loading,
+  state consistency, and real specialist readiness; record evidence and open
+  issues in John's existing memory and reuse findings on later boots.
+- Align LLM migration with installer behavior for both host legacy state trees,
+  preserving competing histories and recovering missing setup without resets.
+
+- Detect existing Claude and Codex scrum installations independently at project
+  and user scope; reuse both setups in one repository without creating duplicates.
+- Add `--status`, `--reuse`, `--scope`, and `--project`; opt-in automatic target selection
+  maintains installed hosts and falls back to Claude when no host is detected.
+- Reuse canonical `.scrum/` state or relocate a single legacy host tree. Require
+  an explicit `--state-source` for competing legacy histories and preserve the
+  unselected tree, host settings, and colliding memory files.
+
+- Add shared role sources, host adapters, and reproducible generated packages for
+  Claude Code, OpenAI Codex, and a ChatGPT skills-only plugin.
+- Add `--target claude|codex|all`, staging with `--prefix`, safe update backups,
+  and targeted uninstall with backups for customized definitions.
+- Make John a main-session skill and serialize shared status/bus updates through
+  John; retain specialist decision ownership and existing `.scrum/` formats.
+- Preserve legacy John and agent-memory compatibility; use model inheritance for
+  Codex specialists and retain Claude's Opus default.
+- Add installer/package integration tests and a documented live cross-host
+  acceptance scenario. Live host behavior is not certified by package tests.
+
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),

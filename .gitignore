@@ -31,3 +31,9 @@ Desktop.ini
 *.tmp
 *.bak
 *.log
+
+# Build/test caches and release archives
+__pycache__/
+*.pyc
+dist/
+.scrum/

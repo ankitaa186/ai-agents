@@ -4,11 +4,12 @@
 [![Claude Code](https://img.shields.io/badge/Built_for-Claude_Code-blueviolet)](https://claude.ai/claude-code)
 [![Agents](https://img.shields.io/badge/Agents-6-green)]()
 
-**A complete AI-powered scrum team, built as Claude Code agents.**
+**An AI-powered scrum team for Claude Code, OpenAI Codex, and capable ChatGPT workspaces.**
 
 Six specialized agents collaborate to plan, architect, implement, review, and test
-software projects autonomously. They are pure skill files (`.md`) that install to
-`~/.claude/agents/` and work on ANY project -- no framework, no runtime, no dependencies.
+software projects autonomously. Shared Markdown instructions generate native Claude Code agents, Codex agents and
+skills, and a ChatGPT skill plugin. There is no application server or API runtime.
+Installing the checked-in packages needs Bash; rebuilding them needs Python 3.
 
 You talk to one agent — **John**, the scrum master. He plans the work, pulls in the right
 specialists, and they keep each other honest.
@@ -106,7 +107,8 @@ challenges them, builds them, and reviews them.*
 | **Tess** | Tester | `magenta` | Quality obsessive. Writes all test types. Performs live UI testing when needed. |
 
 John is the only agent you need to invoke directly. He spawns the rest as
-sub-agents via Claude Code's Task tool, passing each one full project context.
+subagents through the host’s delegation tools, passing each one project context.
+John runs in the main conversation through the `john` skill, not as a subagent.
 
 ---
 
@@ -139,7 +141,7 @@ he left off.
                     |       John            |
                     |  (Scrum Master)       |
                     |  Orchestrates all     |
-                    |  agents via Task tool |
+                    |  via host tools       |
                     +-+---+---+---+---+----+
                       |   |   |   |   |
           +-----------+   |   |   |   +------------+
@@ -155,7 +157,7 @@ he left off.
                         |  (Dev)   |
                         +----------+
 
-    All agents read/write:
+    Shared project state (John writes status/bus):
     ===================================================
     |              Message Bus                        |
     |  .scrum/bus/YYYY-MM-DD.md                       |
@@ -173,8 +175,9 @@ Key design decisions:
 - **No server, no daemon.** Everything is file-based, living inside the project.
 - **Stateless agents.** Each agent boots from files (memory + bus + status), does its
   work, writes results back. No long-running processes.
-- **John is the single orchestrator.** He is the only agent that spawns others.
-  This prevents race conditions and ensures coordinated workflow.
+- **John is the single orchestrator and shared-state writer.** Specialists return
+  decisions; John records status and appends attributed bus messages. Keep one
+  active John session per project; this convention is not a filesystem lock.
 - **Append-only bus.** Messages are never edited or deleted within a day. Old daily
   files are pruned after 7 days.
 
@@ -185,29 +188,111 @@ Key design decisions:
 ```bash
 git clone https://github.com/ankitaa186/ai-agents.git
 cd ai-agents
-./install.sh
+./install.sh --target all
 ```
 
-This copies the agent skill files to your Claude Code agents directory:
+The default is `--target all --scope project`: install both Claude Code and
+Codex into the selected repository. User-level installations are left untouched.
+Use `--target claude` or `--target codex` for one host, or `--scope user` for
+installation across projects. Opt into existing-installation selection with
+`--target auto --scope auto`.
 
-```
-~/.claude/agents/
-  john.md         # Scrum Master & Orchestrator
-  penny.md        # Product Manager
-  aria.md         # Architect
-  dave.md          # Developer
-  remy.md         # Code Reviewer
-  tess.md         # Tester
-```
+| Target | Installed files | Invocation |
+|--------|-----------------|------------|
+| Claude Code | `~/.claude/agents/{name}.md` and `~/.claude/skills/john/SKILL.md` | `/john initialize the scrum team for this project` |
+| Codex | `~/.codex/agents/ai-scrum-{role}.toml` and `~/.agents/skills/john/` | Select the john skill; CLI: `$john initialize the scrum team for this project` |
+| ChatGPT | Packaged plugin at `generated/chatgpt/ai-scrum-team/` | Once installed through an available plugin flow, select the john skill |
 
-To verify the installation:
+**Invoke John in the main conversation. Do not select John from Claude's
+`/agents` menu.** Its legacy `john.md` remains as a compatibility reference.
+Codex specialists inherit the current model by default; Claude specialists retain
+`opus`. Codex clients without named custom-agent support can use the role files
+bundled with the skill and their general subagent tool. Restart the session if
+new definitions are not discovered.
+
+### Existing installations and repository scope
+
+Start with a read-only inspection:
 
 ```bash
-ls ~/.claude/agents/
-# Should list all six .md files
+./install.sh --status
 ```
 
-The agents are now available in any Claude Code session, in any project directory.
+The installer detects this team's agent/skill files separately for Claude and
+Codex, at both user and project scope. An unrelated `.claude/` or `.codex/`
+directory alone is not treated as a scrum installation. The default scope is
+`project`. With explicit `--scope auto`, reuse each host's project installation
+if present, otherwise its user installation. If both scopes exist for one host, the project copy is selected and
+the user copy is left untouched. When adding a new host to an existing project
+installation, it joins that project; otherwise new installations use user scope.
+Use `--scope user` or `--scope project` to select a scope explicitly.
+
+```bash
+./install.sh                                 # both hosts in this project; reuse/update existing files
+./install.sh --reuse                          # keep customized files; fill missing package files
+./install.sh --target auto --scope auto       # maintain detected installs in their existing scopes
+./install.sh --target all --update            # back up and update changed files
+./install.sh --target codex --uninstall       # remove the selected Codex setup only; confirms first
+```
+
+Project installs use `.claude/agents/`, `.claude/skills/john/`, `.codex/agents/`,
+and `.agents/skills/john/` under the project root. Both setups can coexist and
+share **one `.scrum/` tree**. By default, project resolution uses the current Git
+root, so running from a nested directory does not create a second state tree.
+Outside Git, it uses the current directory. `--project /path/to/repo` overrides
+that choice. Host settings and unrelated agents are left alone.
+
+Matching files are reused without rewriting them. Changed files are backed up
+as `*.bak.*` before updating. `--reuse` also retains differing files and legacy
+agent definitions; use `--update` when ready to retire the old names. Reuse does
+not certify that custom instructions follow the latest protocol.
+
+State handling is independent of which host definitions are installed:
+
+- Existing `.scrum/`: reuse it; leave any legacy trees untouched and report them.
+- Only `.claude/scrum/` or `.codex/scrum/`: move it to `.scrum/`, preserving contents.
+- Both legacy trees without `.scrum/`: stop before changing anything. Select the
+  intended history with `--state-source claude` or `--state-source codex`; the
+  other tree is preserved. Histories are never automatically merged.
+- Legacy memory names are renamed only if the destination does not exist.
+  Colliding memories are preserved and reported.
+
+`--status` never writes, and returns a nonzero exit code for a migration conflict.
+Stop active workers before migrating; concurrent installers/orchestrators are
+unsupported. Uninstall never migrates or removes project state. Add `--yes` to
+skip its confirmation. When project and user installs coexist, uninstalling the
+project copy leaves the user copy available; select `--scope user` to remove it.
+
+For user installs, `CODEX_HOME` changes the Codex agent destination; skills use
+`~/.agents/skills/`. `--prefix /temporary/directory` stages user installs under a
+home-like root and ignores `CODEX_HOME`; it does not change the project path.
+For isolated testing, supply a scratch `--project` as well.
+
+### ChatGPT package and capability limits
+
+The repository includes a skills-only OpenAI plugin, with a manifest and all
+five role references. To prepare an upload archive (requires `zip`):
+
+```bash
+mkdir -p dist
+(cd generated/chatgpt/ai-scrum-team && zip -r ../../../dist/ai-scrum-team.zip .)
+```
+
+This creates a package; it does **not** publish it or install it in your account.
+Use the plugin installation/submission flow available to your account. A local
+Codex install does not automatically install a ChatGPT plugin. See OpenAI's
+[plugin migration guide](https://developers.openai.com/plugins/guides/submit-claude-plugin).
+
+Full execution requires accessible project files, editing, command execution,
+and real subagents. When those capabilities are unavailable, the skill provides
+planning/review assistance and clearly reports the limitation. It never simulates
+specialist reports or claims tests ran. Hosted workspaces need the code and
+`.scrum/` tree transferred together when switching to another host.
+
+To resume between Claude Code and Codex, finish or stop existing workers, open
+the **same checkout**, and invoke John with “resume this sprint.” Parallel sessions
+must not coordinate the same `.scrum/` tree. Mixed OpenAI/Claude workers within a
+single session are not implemented.
 
 ---
 
@@ -222,10 +307,22 @@ Navigate to any project and invoke John:
 ```
 
 John will:
-1. Create the `.scrum/` directory structure
-2. Read your codebase to understand the project
-3. Spawn all five agents in parallel for first-boot analysis
-4. Report when everyone is ready
+1. Resolve the project root and read its instructions, purpose, and build/test setup.
+2. Verify the active host, available tools, loaded roles, and existing work.
+3. Reuse or safely migrate `.scrum/`; preserve both host setups and all history.
+4. Give each specialist a real orientation assignment, within the host’s limits.
+5. Record evidence, repairs, and remaining issues under `Boot readiness` in his
+   memory, then report `ready`, `limited`, or `blocked` for the requested work.
+
+Boot checks include a proportionate local smoke test where available. They do
+not imply that the entire test suite passed. Missing tools or conflicting state
+are reported precisely; the team is never simulated. Missing runtime directories
+or memories can be recovered without resetting the backlog.
+
+On later boots, John reuses the orientation and checks current state. Switching
+hosts triggers a real delegation check and focused revalidation; instruction
+upgrades trigger full orientation. Successful orientation continues work already
+authorized by the user without another confirmation.
 
 ```
 Scrum team initialized for my-web-app.
@@ -283,7 +380,7 @@ Blockers: None
 
 ### Talking to a Specific Agent
 
-You can invoke any agent directly:
+Within a John session, address any specialist by name and John routes the request:
 
 ```
 > penny, reprioritize the backlog -- password reset is more urgent than sessions
@@ -291,7 +388,7 @@ You can invoke any agent directly:
 > remy, what patterns have you seen in this codebase?
 ```
 
-Or go through John, who will relay the message and context:
+You can also explicitly ask John to relay the message and context:
 
 ```
 > john, ask Aria about the database indexing strategy
@@ -304,7 +401,7 @@ Or go through John, who will relay the message and context:
 On first boot, John creates this structure inside your project:
 
 ```
-.scrum/                         # Top-level — outside .claude/, so writes never trigger permission prompts
+.scrum/                         # Shared runtime data; host permissions still apply
   status.md                     # Single source of truth for sprint state
   bus/
     2026-04-15.md               # Today's message bus (one file per day)
@@ -329,7 +426,7 @@ version-control them alongside your project code.
 
 ## Message Bus
 
-Agents communicate via a daily message bus file at `.scrum/bus/YYYY-MM-DD.md`.
+Specialists return messages to John, who appends them to a daily message bus file at `.scrum/bus/YYYY-MM-DD.md`.
 Messages are append-only within a day. Files older than 7 days are pruned on boot.
 
 ### Format
@@ -399,7 +496,7 @@ project changes.
 2. On **subsequent invocations**, each agent reads their memory file first to
    restore context before doing any work.
 3. After **completing a task**, agents update their memory if their understanding
-   of the project changed.
+   changed. Concurrent copies of a role return updates to the designated memory writer.
 
 This means agents build institutional knowledge over time. Remy learns your
 codebase's patterns. Tess knows your test framework quirks. Dave remembers which
@@ -443,26 +540,43 @@ Every story follows a strict lifecycle with clear ownership at each stage:
    done
 ```
 
-- Only the designated agent can move a story to the next stage.
+- Only the designated specialist approves its stage; John records the transition.
 - Remy and Tess can send stories back for rework.
-- After 3 failed review cycles, John escalates to the user.
+- After 3 failed review/test cycles, John escalates to the user.
 - Any story can be marked `blocked` at any stage, with a documented reason.
 
 ---
 
 ## Configuration
 
-The agents work out of the box with zero configuration. Customization is done by
-editing the agent skill files directly:
+Edit the shared sources and regenerate both targets:
 
-| What | Where | How |
-|------|-------|-----|
-| Agent personality | `~/.claude/agents/{name}.md` | Edit the personality section |
-| Model selection | `~/.claude/agents/{name}.md` | Change the `model:` field in frontmatter |
-| Story format | `~/.claude/agents/penny.md` | Modify the story template |
-| Review standards | `~/.claude/agents/remy.md` | Adjust review criteria |
-| Test strategy | `~/.claude/agents/tess.md` | Change default test approaches |
-| Bus retention | `~/.claude/agents/john.md` | Modify the 7-day prune window |
+```bash
+python3 scripts/build.py
+python3 scripts/build.py --check
+python3 -m unittest discover -s tests -v  # Python 3.11+ for TOML validation
+bash -n install.sh
+./install.sh --target all --update
+```
+
+| What | Source |
+|------|--------|
+| Personalities and role responsibilities | `agents/{name}.md` |
+| Shared state ownership and handoffs | `shared/coordination.md` |
+| Host invocation and delegation | `adapters/{claude,codex,chatgpt}.md` |
+| Specialist model defaults | `adapters/models.json` (`null` means inherit) |
+| Generated installation artifacts | `generated/` — rebuild rather than edit |
+
+Installed specialist definitions are self-contained. Skills bundle any supporting
+role references; nothing reads the source checkout at runtime. Customizations made
+only to installed files are backed up on update but are not merged into sources.
+For per-role model settings, edit the installed Claude frontmatter or Codex TOML;
+John follows the model selected in the main session. Model identifiers must be
+available in the relevant client/account.
+
+See [the verification guide](docs/verification.md) for package checks and the live
+cross-host acceptance scenario. Automated checks validate packaging and installer
+behavior; they do not establish live model behavior or account eligibility.
 
 ---
 
@@ -489,9 +603,9 @@ David, Harpreet, Murat — or the Developer's interim name Dev)? See [MIGRATION.
 
 ### Current Status
 
-This project is in active early development. All six agents (John, Penny, Aria,
-Dave, Remy, and Tess) are implemented. The protocol specification is complete
-and stable.
+This project is in active early development. The six roles have shared source definitions and generated Claude Code, Codex,
+and ChatGPT packages. Live host compatibility must be checked with the client
+versions and capabilities in use; see the verification guide.
 
 ---
 

@@ -1,0 +1,19 @@
+{
+  "name": "ai-scrum-team",
+  "version": "0.4.0",
+  "description": "John coordinates planning, implementation, review, and testing with five scrum specialists.",
+  "author": {
+    "name": "Ankit Agarwal"
+  },
+  "license": "Apache-2.0",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "AI Scrum Team",
+    "shortDescription": "Plan, build, review, and test with John and the team.",
+    "longDescription": "A portable scrum workflow with shared project memory. Full execution requires workspace and subagent tools.",
+    "developerName": "Ankit Agarwal",
+    "category": "Productivity",
+    "capabilities": [],
+    "defaultPrompt": "John, initialize the scrum team for this project."
+  }
+}

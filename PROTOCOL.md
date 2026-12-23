@@ -5,19 +5,33 @@ It is referenced by each agent's instructions but is NOT installed — it's a de
 
 ## What Gets Installed
 
-Everything installs into `~/.claude/`:
-- `~/.claude/agents/john.md` — Scrum Master & Orchestrator
-- `~/.claude/agents/penny.md` — Product Manager
-- `~/.claude/agents/aria.md` — Architect
-- `~/.claude/agents/dave.md` — Developer
-- `~/.claude/agents/remy.md` — Code Reviewer
-- `~/.claude/agents/tess.md` — Tester
+Shared role sources in `agents/` are composed with `shared/coordination.md` and
+host adapters by `scripts/build.py`. Install from the generated packages:
+
+- Claude: `~/.claude/agents/{name}.md` and `~/.claude/skills/john/SKILL.md`.
+- Codex: `~/.codex/agents/ai-scrum-{role}.toml` and `~/.agents/skills/john/`.
+- ChatGPT: the skills-only plugin at `generated/chatgpt/ai-scrum-team/`.
+
+John runs as the main-session skill. Five specialists are delegated through
+native host tools. Installed definitions contain all shared rules; OpenAI skills
+bundle role references for hosts without named custom agents. No source-checkout
+access is required at runtime. See README for model and destination configuration.
+
+## Shared-state ownership
+
+John is the sole writer of status and bus files. Specialists return their proposed
+story transitions and attributed messages; their role still owns the decision.
+John rereads state, checks the result belongs to the current assignment, and
+applies each result once. Concurrent copies of a role use one memory writer;
+other copies return memory changes. Assign disjoint artifact files or isolated
+worktrees for concurrent edits. Keep one active orchestrator per project and
+finish/stop workers before switching hosts. This is not a filesystem lock.
 
 ## Per-Project Directory Structure
 
 On first boot in any project, John creates this structure under the project's working directory.
-It lives at the top level (NOT under `.claude/`) so that the constant memory/bus/status writes
-never trip Claude Code's permission prompt for the protected `.claude/` tree:
+It lives at the top level, independent of host configuration directories. Host
+filesystem permissions still apply:
 
 ```
 .scrum/
@@ -105,6 +119,7 @@ Last Updated: YYYY-MM-DD HH:MM by {agent-name}
 - Assigned: {agent-name or unassigned}
 - Priority: P0 | P1 | P2
 - Dependencies: [story IDs]
+- Review Cycles: 0
 - Acceptance Criteria:
   - [ ] AC1
   - [ ] AC2
@@ -113,14 +128,39 @@ Last Updated: YYYY-MM-DD HH:MM by {agent-name}
 
 ## First Boot Protocol
 
+### Orientation before execution
+
+John verifies the actual project root, applicable instructions, active host,
+available tools, loaded role definitions, shared state, and outstanding work.
+The presence of both host directories is valid and does not identify the active
+runtime. First use and instruction upgrades require real orientation assignments
+for all five specialists. Host switches use a small real delegation check and
+focused revalidation; ordinary resumes reuse findings and recheck current state.
+
+Penny checks product/backlog context; Aria checks architecture/specs; Dave checks
+source layout and build prerequisites; Remy checks conventions and existing work;
+Tess discovers tests and runs a proportionate local smoke check when available.
+Reports distinguish commands discovered, checks actually run, and unverified
+prerequisites. Orientation does not authorize feature changes or blanket installs.
+
+John records `## Boot readiness` in his existing memory: workspace/host,
+definition sources, state selection, real role results, checks, repairs, unresolved
+issues, and `ready`, `limited`, or `blocked` for the requested work. He appends a
+bus status without changing story schemas. No file access means no claim of
+persistence; no delegation means planning assistance rather than simulated agents.
+A successful boot continues already-authorized work without another approval.
+
 ### Phase 0: Legacy Migration
 
 **0a — Directory relocation.**
-1. If `.scrum/` already exists → skip 0a (already on the new layout)
-2. Else if `.claude/scrum/` exists → `mv .claude/scrum .scrum` (preserves all data), then remove the
-   `.claude/` directory if it is now empty. Note the migration on the bus and treat the project as
-   already-initialized (skip Phase 1)
-3. Else → no prior data; proceed to Phase 1
+1. Reuse existing `.scrum/`; preserve/report any separate legacy trees.
+2. If shared state is absent and exactly one of `.claude/scrum/` or `.codex/scrum/`
+   exists, move that tree to `.scrum/` without changing host configuration.
+3. If both legacy trees exist without shared state, preserve them and resolve the
+   intended source with the user (honor an already-explicit choice). Never merge
+   histories or create a fresh empty sprint over them.
+4. Missing runtime directories and role memory can be recovered. Missing status
+   with existing history needs evidence-based reconstruction, not an empty backlog.
 
 **0b — Agent-name relocation.** The team was renamed in two waves — the original
 Fenny/Disha/Parminder/David/Harpreet/Murat to neutral names, then the Developer from Dev to Dave — and is
@@ -137,14 +177,15 @@ the migration on the bus. Idempotent; runs on every boot, not just first boot.
 5. Initialize `.scrum/status.md` with project metadata
 
 ### Phase 2: John Spawns Team for First Boot
-John spawns each agent (via Task tool) with instructions to:
+John delegates each specialist (via native host tools) with instructions to:
 1. Read the codebase from their role's perspective
 2. Read John's memory for baseline context
 3. Write their own memory file to `.scrum/memory/.{name}.md`
-4. Post a `[STATUS]` message to the bus confirming boot complete
+4. Return a `[STATUS]` message to John confirming boot complete
 
 > **Specialists never migrate.** Migration is John's job alone (Phase 0). If a specialist is invoked
-> directly (not via John) and finds either legacy layout — no `.scrum/` but a legacy `.claude/scrum/`, or
+> directly (not via John) and finds a legacy layout — no `.scrum/` but a legacy
+> `.claude/scrum/` or `.codex/scrum/`, or
 > a `.scrum/` whose memory files still use the old agent names — it must NOT bootstrap fresh, since that
 > would orphan the legacy data. It stops and asks the user to invoke John first.
 
@@ -155,7 +196,7 @@ On every subsequent invocation, each agent:
 3. Reads `status.md` for current sprint state
 4. Performs their task
 5. Updates memory file if understanding changed
-6. Posts relevant messages to bus
+6. Returns relevant messages to John for the bus
 
 ## Agent Memory File Format
 
@@ -184,19 +225,20 @@ Last Updated: YYYY-MM-DD HH:MM
 
 ## Agent Spawning Protocol
 
-When John spawns an agent via the Task tool, he MUST include:
+When John delegates a specialist through the host’s tools, he MUST include:
 1. The agent's memory file content (read it first)
 2. Today's bus messages (read the bus file)
 3. Current status.md content
 4. The specific task/instruction
 5. The project working directory path
+6. Assignment label, allowed files, and designated memory writer
 
 This ensures each sub-agent has full context despite running in a separate context window.
 
 ## Conflict Resolution Protocol
 
-1. Agent A posts `[QUESTION]` to Agent B on the bus
-2. If disagreement: both post their reasoning to the bus
+1. Agent A returns `[QUESTION]` addressed to Agent B; John appends and routes it
+2. If disagreement: John records both agents’ returned reasoning on the bus
 3. John reads both positions and mediates
 4. If John can't resolve: posts `[ESCALATE]` to `user` on the bus and asks the user directly
 5. Decision is recorded as `[DECISION]` on the bus and in relevant memory files
@@ -215,17 +257,17 @@ backlog → drafted (Penny writes story + ACs)
 
 ## Review Cycle Protocol
 
-1. Dave completes implementation → sets story to `review`
+1. Dave completes implementation → John records `review`
 2. Remy reviews → either approves (→ `testing`) or sends back with feedback
 3. If sent back: Dave fixes, re-submits for review
-4. Max 3 review cycles before John escalates to user
-5. Remy posts all feedback to the bus so the team learns
+4. John increments Review Cycles once per failed review or test handoff; after 3 failed cycles he escalates to the user
+5. John appends Remy’s attributed feedback to the bus so the team learns
 
 ## Testing Protocol
 
 1. Tess reviews story specs BEFORE Dave implements (shift-left)
 2. Tess writes test strategy and test cases
 3. After Dave implements: Tess runs all tests
-4. For UI work: Tess uses Chrome browser automation or Playwright
+4. For UI work: Tess uses available browser automation and reports any unverified paths
 5. Tess reports: pass/fail, coverage, edge cases found
 6. Tess can block a story from `done` if quality is insufficient
