@@ -8,8 +8,8 @@ It is referenced by each agent's instructions but is NOT installed — it's a de
 Shared role sources in `agents/` are composed with `shared/coordination.md` and
 host adapters by `scripts/build.py`. Install from the generated packages:
 
-- Claude: `~/.claude/agents/{name}.md` and `~/.claude/skills/john/SKILL.md`.
-- Codex: `~/.codex/agents/ai-scrum-{role}.toml` and `~/.agents/skills/john/`.
+- Claude Code uses `.claude/agents/{name}.md` and `.claude/skills/john/` in the selected project by default.
+- Codex uses `.codex/agents/ai-scrum-{role}.toml` and `.agents/skills/john/` in the same project.
 - ChatGPT: the skills-only plugin at `generated/chatgpt/ai-scrum-team/`.
 
 John runs as the main-session skill. Five specialists are delegated through
@@ -38,7 +38,9 @@ filesystem permissions still apply:
   status.md                  # Single source of truth: epics, stories, states
   bus/
     YYYY-MM-DD.md            # Daily message bus (one file per day, old ones pruned)
+  room/                     # Optional ordered JSON records for messages and work
   memory/
+    team.md                 # Decisions, preferences and lessons curated by John
     .john.md                # John's project-specific understanding
     .penny.md                # Penny's project-specific understanding
     .aria.md            # Aria's project-specific understanding
@@ -56,6 +58,70 @@ filesystem permissions still apply:
 > Fenny/Disha/Parminder/David/Harpreet/Murat. On first boot John detects a legacy `.claude/scrum/`
 > and moves it to `.scrum/`, and renames any old-named `.scrum/memory/.{old-name}.md` files to the
 > current names — preserving all history. See the First Boot Protocol below.
+
+## Team room
+
+Each John skill bundles `scripts/team.py`. Use a trusted copy with Python 3.9+
+and one shared POSIX filesystem supporting directory locks and hard links.
+John initializes `.scrum/` first. Read-only queries leave an absent room absent.
+For a default project install, run these inspection commands from the main root.
+
+```bash
+room="$PWD/.agents/skills/john/scripts/team.py"
+python3 "$room" --project "$PWD" --as john overview
+python3 "$room" --project "$PWD" --as john feed --after 0
+python3 "$room" --project "$PWD" --as john history --story 1.2
+python3 "$room" --project "$PWD" --as john board
+```
+
+The Claude Code copy is at `.claude/skills/john/scripts/team.py`. Pass the
+absolute main root to every worker, including workers in other checkouts.
+The helper serializes changes and publishes one numbered JSON file per event.
+Inboxes and the board are views of that history. Preserve the whole directory
+across sessions. Stop and reconcile a damaged or incomplete history.
+Participant IDs and edit boundaries rely on cooperation. Anyone with access
+can read the records. Keep credentials and private payloads out of messages.
+
+### Conversations
+
+Use `--as` with the assigned participant ID. For example, Dave can run
+`send tess "Can you reproduce on the new revision?" --story 1.2 --channel testing --kind question --key reproduce-12`.
+Tess checks `inbox` and uses `reply 5 "Yes, the empty case still fails"` if the
+question was event 5. Only the addressed owner can close a question. A copied
+teammate can contribute evidence. Use `history --thread 5` for the exchange,
+`overview` for pending questions and `inbox` for queued work and incoming messages.
+For incremental inbox reads, use `--after N` with the highest processed message
+`id` or assignment `updated` value. A release or accepted dependency refreshes
+the queued assignment while preserving its original ID.
+Supply the same sender, arguments and `--key` on a retry to avoid duplicate events.
+
+John routes actual host notifications or follows up with inactive workers.
+Files alone cannot initiate a turn. If the room is unavailable, use native peer
+messages or John's relay and keep important decisions in the Markdown record.
+In read-only sessions skip all writes, including room updates and bus pruning.
+
+### Ownership and recovery
+
+1. John queues distinct assignments with unique IDs, for example
+   `assign fix-12 dave "Fix parser" --story 1.2 --files src/parser.py` and
+   `assign review-12 remy "Review combined change" --story 1.2 --depends fix-12`.
+   Omit edit paths for read-only deliverables. Declare prerequisites first.
+2. The owner checks `inbox` and runs `claim fix-12`. Prerequisites must be
+   accepted. Active and submitted tasks reserve their declared paths and
+   descendants in the same workspace. For overlapping work, serialize edits
+   or have John arrange a separate Git worktree and claim with
+   `--worktree /absolute/checkout`. The helper checks membership in the same
+   repository. It does not create, integrate or delete worktrees.
+3. The owner submits evidence with the exact claim ID, for example
+   `submit fix-12 "Diff in src/parser.py, parser tests passed" --claim 7`.
+   John verifies the integrated files before running
+   `accept fix-12 "Checked combined diff" --claim 7`. This releases dependent
+   work. Remy and Tess still own review and testing verdicts.
+4. After interruption, check the board, current files and actual workers.
+   Once the owner has stopped and partial work has been accounted for,
+   John can use `release fix-12 "Worker stopped, patch preserved" --claim 7`
+   to requeue that assignment. The next claim has a new ID. Never blindly
+   reclaim work on a timer or use a prior submission to finish a later attempt.
 
 ## Message Bus Protocol
 
@@ -194,8 +260,8 @@ On every subsequent invocation, each agent:
 1. Reads their own memory file (`.scrum/memory/.{name}.md`)
 2. Reads the current day's bus file for new messages
 3. Reads `status.md` for current sprint state
-4. Performs their task
-5. Updates memory file if understanding changed
+4. Checks team lessons, outstanding questions and assignments before working
+5. Performs the task and updates memory if understanding changed and writes are allowed
 6. Returns relevant messages to John for the bus
 
 ## Agent Memory File Format
@@ -232,16 +298,16 @@ When John delegates a specialist through the host’s tools, he MUST include:
 4. The specific task/instruction
 5. The project working directory path
 6. Assignment label, allowed files, and designated memory writer
+7. Participant IDs, available host addresses, main project root and trusted room helper when available
 
 This ensures each sub-agent has full context despite running in a separate context window.
 
 ## Conflict Resolution Protocol
 
-1. Agent A returns `[QUESTION]` addressed to Agent B; John appends and routes it
-2. If disagreement: John records both agents’ returned reasoning on the bus
-3. John reads both positions and mediates
-4. If John can't resolve: posts `[ESCALATE]` to `user` on the bus and asks the user directly
-5. Decision is recorded as `[DECISION]` on the bus and in relevant memory files
+1. Ask the responsible specialist directly with the story, evidence and specific question. Use John's relay when necessary.
+2. After two unresolved exchanges, give John both positions. Escalate conflicting requirements and safety issues immediately.
+3. John mediates with the role who owns the decision and asks the user about unresolved trade-offs.
+4. John records the decision, material dissent, evidence and next owner on the bus and keeps durable lessons in team memory.
 
 ## Story Lifecycle
 

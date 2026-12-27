@@ -17,3 +17,10 @@ explicitly if files are not shared. If execution or delegation tools are missing
 state the limitation and provide planning/review assistance as your own analysis.
 Do not simulate team dialogue or claim to have run tests. Full autonomous coding
 requires a workspace with editing, execution, and delegation capabilities.
+
+Use the session's actual peer addresses and messaging tools when available.
+If only parent-mediated delegation is exposed, relay attributed questions and
+answers via follow-up. Use the bundled helper only when workers can reach one
+trusted, persistent shared workspace. Otherwise retain the meeting record in
+John's accessible project files or give it to the user for handoff. Describe
+any limits on persistence or live message display.

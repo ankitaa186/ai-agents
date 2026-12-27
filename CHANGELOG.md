@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Let specialists ask each other questions, challenge proposals and pair on fixes.
+  John verifies the available communication route and can relay messages.
+- Bundle a shared project room with threaded conversations, role inboxes,
+  configurable visibility and a dependency-aware assignment board. Check
+  concurrent edit claims, support separate worktrees and preserve unfinished
+  work across sessions. Keep sprint status and daily bus ownership with John.
+
 - Default installation to `--target all --scope project`; retain explicit
   `--target auto --scope auto` for detection-based selection.
 

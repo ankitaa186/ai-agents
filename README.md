@@ -6,75 +6,38 @@
 
 **An AI-powered scrum team for Claude Code, OpenAI Codex, and capable ChatGPT workspaces.**
 
-Six specialized agents collaborate to plan, architect, implement, review, and test
-software projects autonomously. Shared Markdown instructions generate native Claude Code agents, Codex agents and
-skills, and a ChatGPT skill plugin. There is no application server or API runtime.
-Installing the checked-in packages needs Bash; rebuilding them needs Python 3.
+Start with **John**, the scrum master. He brings in the specialists your task
+needs. They can question each other, work on separate files, challenge a design
+and review the combined result. John keeps the sprint record and reports who
+said what, which checks ran, and where you need to decide.
 
-You talk to one agent — **John**, the scrum master. He plans the work, pulls in the right
-specialists, and they keep each other honest.
+Already have this checkout? Run the following from `ai-agents`, replacing
+`/dev/asdas` with your existing project. For a first install, follow the
+[installation guide](#installation). For ChatGPT, use the [plugin package](#chatgpt-package-and-capability-limits).
 
-**When something breaks, they find the root cause — not just the symptom:**
-
-```
-Ankit: Annie spiraled last night — something let her act as the wrong user.
-     Strip user_id from the tool schemas everywhere, and prove the server
-     still injects it.
-
-John (Scrum Master): Security boundary, not a quick patch — I'm not letting
-     Dave near it until Aria signs off on where the strip belongs.
-
-Aria (Architect): Strip it in the server's tool-list handler, NOT the client
-     — the autonomous path proxies the server directly and bypasses the
-     client. Both doors converge there; recipient IDs (person_id) stay
-     untouched. The real bug: "user_id" is duplicated across the injector,
-     the stripper, and 17 tool schemas — that silent drift is what caused
-     the spiral. Extract one INJECTED_ACTOR_PARAM constant; key both sides
-     off it. Rejecting the bigger per-tool refactor — over-engineering for
-     a single injected param.
-
-John: Clean. Dave — build exactly to Aria's conditions. Working tree only,
-     run the suite, no commits.
-
-Dave (Developer): Done. Stripped at the boundary, both paths verified,
-     constant folded into the injector and stripper. 14 tests green;
-     recipient routing unaffected.
-
-Remy (Reviewer): Read the whole diff. The constant kills the drift class at
-     the source, not just this one instance. Injection holds on every path.
-     Approved.
-
-John: Boundary closed, root cause gone, one-file blast radius. The diff's
-     ready for your review.
+```bash
+./install.sh --project /dev/asdas
 ```
 
-**…and they'll stop you from over-building:**
+Open the target project in a fresh session. In Codex, try the following prompts
+one at a time. Use `/john` in Claude Code or select the John skill where available.
 
-```
-Ankit: While you're in there, make the notifier pluggable — abstract it so we
-     can drop in Slack or SMS later.
-
-John (Scrum Master): That doesn't look like a good tangent, Ankit — we've got
-     one notifier and nothing asking for a second. Let me check with Penny and
-     Aria before we touch it.
-
-Penny (PM): Nobody's asked for Slack or SMS. "Might be useful later" isn't a
-     requirement — it's a guess we'd start paying interest on today.
-
-Aria (Architect): And technically it's premature. A plugin layer for a single
-     implementation is just indirection to maintain. One function, one config
-     flag — when a real second channel shows up, we generalize then, in about
-     an hour, because the call site stays clean.
-
-John: Unanimous. We ship the simple version, and I'm parking "pluggable
-     notifiers" — if a user actually asks, it becomes a real story with a spec.
-
-Ankit: ...fine. Ship the simple one.
+```text
+$john Initialize the team. Check whether two specialists can exchange a question and answer.
+$john Use team-room visibility. Have Penny and Aria challenge the next story before we build it.
+$john Pair Dave and Tess on the approved fix. Have Remy review the combined diff and Tess rerun the tests.
+$john Run a stand-up. Who is blocked, what changed and what needs my decision?
 ```
 
-*Both are condensed from real sessions building a 200k-line production system — not scripted
-demos (a few specifics simplified for readability). You bring the ideas; the team scopes them,
-challenges them, builds them, and reviews them.*
+**What pairing looks like.** In a disposable project, Tess reported eight failures
+and asked Dave to fix the formatter. Dave asked for a case above 59 minutes.
+Tess confirmed that 3,600 seconds should display as `60:00`.
+Dave fixed the code and asked Tess to rerun her tests. Remy reviewed the combined
+change independently. Tess then verified all three test methods passed.
+
+That exercise used separate workers with installed role instructions. First boot
+checks the capabilities of your own client. Installing the files needs Bash.
+The optional shared room uses Python 3.9+ and a shared POSIX filesystem.
 
 ---
 
@@ -122,101 +85,132 @@ John runs in the main conversation through the `john` skill, not as a subagent.
 6. **Tess tests** approved stories against the acceptance criteria and edge cases.
 7. **John tracks it all**, updates status, mediates conflicts, and reports progress to you.
 
-Every action is logged on a shared message bus. Every agent maintains per-project
-memory. Sprint state lives in a single status file. The entire system is resumable --
-you can close your terminal, come back tomorrow, and John picks up exactly where
-he left off.
-
----
-
 ## Architecture
 
-```
-                          +-----------+
-                          |    You    |
-                          +-----+-----+
-                                |
-                                v
-                    +-----------+-----------+
-                    |       John            |
-                    |  (Scrum Master)       |
-                    |  Orchestrates all     |
-                    |  via host tools       |
-                    +-+---+---+---+---+----+
-                      |   |   |   |   |
-          +-----------+   |   |   |   +------------+
-          |               |   |   |                |
-          v               v   |   v                v
-    +----------+  +---------+ | +-----------+ +----------+
-    |  Penny   |  |  Aria   | | |   Remy    | |   Tess   |
-    |   (PM)   |  |  (Arch) | | | (Reviewer)| | (Tester) |
-    +----------+  +---------+ | +-----------+ +----------+
-                              v
-                        +----------+
-                        |   Dave   |
-                        |  (Dev)   |
-                        +----------+
+The team works inside a host session. No server or background service is required.
 
-    Shared project state (John writes status/bus):
-    ===================================================
-    |              Message Bus                        |
-    |  .scrum/bus/YYYY-MM-DD.md                       |
-    ===================================================
-    |              Status File                        |
-    |  .scrum/status.md                               |
-    ===================================================
-    |              Per-Agent Memory                   |
-    |  .scrum/memory/.{agent}.md                      |
-    ===================================================
-```
+- **Peer conversations.** Workers contact each other through available host tools.
+  John can resume an idle recipient or relay a message. If delegation is missing,
+  John reports the limitation and can help with planning.
+- **Shared room.** Each substantively different message or assignment becomes a
+  numbered event under `.scrum/room/`. Workers can inspect their inbox, reply
+  to a question, and claim a task when its prerequisites are accepted.
+  Saving a message cannot wake a worker.
+- **Parallel edits.** The board checks for overlapping file and directory claims
+  in one checkout. John can serialize work or arrange separate Git worktrees.
+  Review and final testing operate on the integrated change.
+- **Continuity.** One active John owns sprint status, the daily bus and shared
+  lessons. He checks unfinished work against actual files and workers on resume.
+  Another host can take over after the first session has stopped.
 
-Key design decisions:
-
-- **No server, no daemon.** Everything is file-based, living inside the project.
-- **Stateless agents.** Each agent boots from files (memory + bus + status), does its
-  work, writes results back. No long-running processes.
-- **John is the single orchestrator and shared-state writer.** Specialists return
-  decisions; John records status and appends attributed bus messages. Keep one
-  active John session per project; this convention is not a filesystem lock.
-- **Append-only bus.** Messages are never edited or deleted within a day. Old daily
-  files are pruned after 7 days.
+Ask John for **quiet** to see decisions, blockers and results, **collaborative**
+(the default) to include questions, answers, challenges and meeting outcomes,
+or **team-room** for all recorded exchanges. These choices filter John's updates.
+They do not hide records or change the host interface. See the
+[room commands and recovery rules](PROTOCOL.md#team-room).
 
 ---
 
 ## Installation
 
+### 1. Choose your project
+
+Use Bash and an existing project directory. You need Git to clone this repository.
+The install script copies prebuilt team definitions. Install your chosen coding
+client separately. For the optional shared room, use Python 3.9+ on shared POSIX
+storage. Without it, the team can use available host messaging or John's relay.
+
+Clone this repository once, outside the project where you want the agents.
+If you already have a checkout, open it and skip the clone.
+
 ```bash
 git clone https://github.com/ankitaa186/ai-agents.git
 cd ai-agents
-./install.sh --target all
 ```
 
-The default is `--target all --scope project`: install both Claude Code and
-Codex into the selected repository. User-level installations are left untouched.
-Use `--target claude` or `--target codex` for one host, or `--scope user` for
-installation across projects. Opt into existing-installation selection with
-`--target auto --scope auto`.
+In the examples below, replace `/dev/asdas` with the absolute path of your project.
+Keep running the installer from the `ai-agents` checkout. Without `--project`,
+it targets the current Git root, which here would be `ai-agents` itself.
 
-| Target | Installed files | Invocation |
-|--------|-----------------|------------|
-| Claude Code | `~/.claude/agents/{name}.md` and `~/.claude/skills/john/SKILL.md` | `/john initialize the scrum team for this project` |
-| Codex | `~/.codex/agents/ai-scrum-{role}.toml` and `~/.agents/skills/john/` | Select the john skill; CLI: `$john initialize the scrum team for this project` |
-| ChatGPT | Packaged plugin at `generated/chatgpt/ai-scrum-team/` | Once installed through an available plugin flow, select the john skill |
-
-**Invoke John in the main conversation. Do not select John from Claude's
-`/agents` menu.** Its legacy `john.md` remains as a compatibility reference.
-Codex specialists inherit the current model by default; Claude specialists retain
-`opus`. Codex clients without named custom-agent support can use the role files
-bundled with the skill and their general subagent tool. Restart the session if
-new definitions are not discovered.
-
-### Existing installations and repository scope
-
-Start with a read-only inspection:
+### 2. Preview and install
 
 ```bash
-./install.sh --status
+./install.sh --project /dev/asdas --status
 ```
+
+Check that the output says `Project state root: /dev/asdas`. The preview is
+read-only. On a fresh install, `Missing` entries are expected. For an existing
+setup, review any `Different` files and planned state migration before continuing.
+Stop any active John sessions and workers in that project before upgrading.
+
+```bash
+./install.sh --project /dev/asdas
+./install.sh --project /dev/asdas --status
+```
+
+The defaults are `--target all --scope project`. Both Claude Code and Codex
+get project-local definitions. Existing user installations are left alone.
+After installation, expect `Matching` for each selected file. A fresh project
+gets its `.scrum/` state when you initialize John.
+
+| Client | Installed under `/dev/asdas` |
+|--------|-------------------------------|
+| Claude Code | `.claude/agents/{name}.md` and `.claude/skills/john/` |
+| Codex | `.codex/agents/ai-scrum-{role}.toml` and `.agents/skills/john/` |
+| ChatGPT | Use the [separate ChatGPT plugin](#chatgpt-package-and-capability-limits) |
+
+### 3. Start John and verify the team
+
+Open **the target project** in a fresh client session. For a CLI, run
+`cd /dev/asdas` before starting the client. Enter one of these prompts in the
+main conversation, outside the shell.
+
+**Codex** — select the `john` skill or use this CLI prompt.
+
+```text
+$john Initialize the team. Verify each role and test peer messaging. Report readiness without starting a sprint.
+```
+
+**Claude Code** — invoke the skill in the main session. The `john.md` entry
+under `/agents` is a compatibility reference.
+
+```text
+/john Initialize the team. Verify each role and test peer messaging. Report readiness without starting a sprint.
+```
+
+Look for `ready`, `limited` or `blocked` and the evidence in
+`.scrum/memory/.john.md` under `Boot readiness`. Ask which two workers
+exchanged a question and answer and whether John had to relay it. A file
+match checks installation only. If John is missing, check the project path
+and scope with `--status`, then reopen the client in that project. If a client
+can load John but lacks delegation, use planning assistance until you have a
+workspace with the required tools. See [verification](docs/verification.md).
+
+### Update, reuse or uninstall
+
+From your existing `ai-agents` checkout on `main`, get the latest version
+and inspect the target again.
+
+```bash
+git pull --ff-only
+./install.sh --project /dev/asdas --status
+```
+
+Choose **one** action. After an update, start a fresh session in the target
+project and ask John to recheck readiness.
+
+| Goal | Command |
+|------|---------|
+| Update both project packages and back up changed files | `./install.sh --project /dev/asdas --update` |
+| Preserve customizations and fill missing files | `./install.sh --project /dev/asdas --reuse` |
+| Install only Claude Code definitions | `./install.sh --project /dev/asdas --target claude` |
+| Install only Codex definitions | `./install.sh --project /dev/asdas --target codex` |
+| Maintain existing installations in their detected scopes | `./install.sh --project /dev/asdas --target auto --scope auto` |
+| Install both packages for your user across projects | `./install.sh --project /dev/asdas --scope user` |
+| Remove just the project Codex package | `./install.sh --project /dev/asdas --target codex --uninstall` |
+| Remove both project packages and keep project history | `./install.sh --project /dev/asdas --uninstall` |
+
+### Existing installations and repository scope
 
 The installer detects this team's agent/skill files separately for Claude and
 Codex, at both user and project scope. An unrelated `.claude/` or `.codex/`
@@ -225,15 +219,9 @@ directory alone is not treated as a scrum installation. The default scope is
 if present, otherwise its user installation. If both scopes exist for one host, the project copy is selected and
 the user copy is left untouched. When adding a new host to an existing project
 installation, it joins that project; otherwise new installations use user scope.
-Use `--scope user` or `--scope project` to select a scope explicitly.
-
-```bash
-./install.sh                                 # both hosts in this project; reuse/update existing files
-./install.sh --reuse                          # keep customized files; fill missing package files
-./install.sh --target auto --scope auto       # maintain detected installs in their existing scopes
-./install.sh --target all --update            # back up and update changed files
-./install.sh --target codex --uninstall       # remove the selected Codex setup only; confirms first
-```
+With no detected installation, `--target auto` falls back to Claude Code for
+installation. Use the defaults for a new dual-host project. Even with
+`--scope user`, migration applies to the project selected by `--project`.
 
 Project installs use `.claude/agents/`, `.claude/skills/john/`, `.codex/agents/`,
 and `.agents/skills/john/` under the project root. Both setups can coexist and
@@ -271,7 +259,7 @@ For isolated testing, supply a scratch `--project` as well.
 ### ChatGPT package and capability limits
 
 The repository includes a skills-only OpenAI plugin, with a manifest and all
-five role references. To prepare an upload archive (requires `zip`):
+five role references plus the optional room helper. To prepare an upload archive (requires `zip`):
 
 ```bash
 mkdir -p dist
@@ -279,7 +267,11 @@ mkdir -p dist
 ```
 
 This creates a package; it does **not** publish it or install it in your account.
-Use the plugin installation/submission flow available to your account. A local
+If your workspace supports plugin upload, provide the ZIP through its plugin
+installation flow. Select the `john` skill in a conversation with access to
+your project and ask it to verify the workspace, role loading, command execution
+and delegation before starting work. If the workspace has no plugin install
+flow, use the Codex or Claude Code instructions above for a local checkout. A local
 Codex install does not automatically install a ChatGPT plugin. See OpenAI's
 [plugin migration guide](https://developers.openai.com/plugins/guides/submit-claude-plugin).
 
@@ -405,7 +397,9 @@ On first boot, John creates this structure inside your project:
   status.md                     # Single source of truth for sprint state
   bus/
     2026-04-15.md               # Today's message bus (one file per day)
+  room/                         # Numbered JSON events, created on first room write
   memory/
+    team.md                     # Shared decisions and lessons curated by John
     .john.md                    # John's project understanding
     .penny.md                   # Penny's product analysis
     .aria.md                    # Aria's architecture notes
@@ -419,8 +413,8 @@ On first boot, John creates this structure inside your project:
     test-strategy.md            # Tess's test strategy document
 ```
 
-All files are Markdown. All files are human-readable. You can inspect, edit, or
-version-control them alongside your project code.
+The sprint documents are Markdown. Keep room events intact and in order.
+Review project records for sensitive content before sharing or committing them.
 
 ---
 
@@ -549,20 +543,22 @@ Every story follows a strict lifecycle with clear ownership at each stage:
 
 ## Configuration
 
-Edit the shared sources and regenerate both targets:
+To customize the team, edit the shared sources and rebuild the packages.
+Replace `/dev/asdas` with the project that should receive the update.
 
 ```bash
 python3 scripts/build.py
 python3 scripts/build.py --check
 python3 -m unittest discover -s tests -v  # Python 3.11+ for TOML validation
 bash -n install.sh
-./install.sh --target all --update
+./install.sh --project /dev/asdas --update
 ```
 
 | What | Source |
 |------|--------|
 | Personalities and role responsibilities | `agents/{name}.md` |
 | Shared state ownership and handoffs | `shared/coordination.md` |
+| Room, inboxes and assignment checks | `scripts/team.py` |
 | Host invocation and delegation | `adapters/{claude,codex,chatgpt}.md` |
 | Specialist model defaults | `adapters/models.json` (`null` means inherit) |
 | Generated installation artifacts | `generated/` — rebuild rather than edit |

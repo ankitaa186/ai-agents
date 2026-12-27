@@ -2,7 +2,7 @@
 
 ## Multi-host packages (unreleased)
 
-Run `./install.sh --target all` to install Claude Code and Codex support. The
+Follow the [installation guide](README.md#installation) for a new setup. The
 no-argument default is now `--target all --scope project`: both hosts in the
 selected repository. User-level installations are left untouched. Invoke `/john` in Claude's main conversation
 or select the john skill in Codex (`$john` in CLI). Do not select John as a worker
@@ -21,7 +21,7 @@ or switching hosts. The installer reuses `.scrum/` or migrates one legacy
 state, it stops before writes; select `--state-source claude|codex` to migrate one
 and preserve the other. It never merges histories or overwrites colliding memory.
 
-Use `./install.sh --status` to inspect detected project/user installations and
+Use `./install.sh --project /dev/asdas --status` to inspect detected project/user installations and
 state migration without writing. Opt into `--target auto --scope auto` to
 maintain detected hosts in their existing locations. `--scope auto` reuses each
 host’s project install before its user install; `--scope user` selects user installs. `--reuse` preserves customized definitions and installs missing
@@ -47,27 +47,34 @@ you to the current names.
 > The Developer went **David → Dev → Dave**: real name in v0.1.x, "Dev" in v0.3.x, "Dave" from v0.4.0.
 > Migration handles every hop — a `.scrum/memory/.david.md` *or* `.dev.md` is moved to `.dave.md`.
 
-There are two things to migrate: the **installed agent files** (global, one-time) and the **per-project
-runtime data** (per project, automatic).
-
 ## 1. Update the installed agents
 
-```bash
-git pull
-./install.sh
-```
-
-`install.sh` removes the old agent files from `~/.claude/agents/` (`fenny.md` / `disha.md` / `parminder.md` /
-`david.md` / `dev.md` / `harpreet.md` / `murat.md`) and installs the six current files. (Doing it by hand
-instead? Preserve customizations and copy the generated files from `generated/claude/`,
-including the main-session skill.)
-
-Verify:
+Stop active workers. From the `ai-agents` checkout, replace `/dev/asdas` with
+your existing project root. Run the preview first and review the planned paths.
 
 ```bash
-ls ~/.claude/agents/
-# Expect: john.md penny.md aria.md dave.md remy.md tess.md  — and none of the old names.
+git pull --ff-only
+./install.sh --project /dev/asdas --status
 ```
+
+For both project-local packages, use the following commands.
+
+```bash
+./install.sh --project /dev/asdas --update
+./install.sh --project /dev/asdas --status
+```
+
+Expect matching files under the project's `.claude/`, `.codex/` and
+`.agents/skills/john/` directories. Old Claude agent definitions are backed up
+and retired in the selected scope. To update only a legacy user-level Claude
+installation under `~/.claude/`, use the following command **instead**.
+The project path still selects the state to inspect and migrate.
+
+```bash
+./install.sh --project /dev/asdas --target claude --scope user --update
+```
+
+Reopen the target project in a fresh session and ask John to check readiness.
 
 ## 2. Migrate per-project runtime data (automatic)
 
@@ -104,21 +111,8 @@ If you already migrated to the neutral names in v0.3.0, the only change in v0.4.
 `.scrum/memory/.dev.md` becomes `.dave.md`, and the installed `dev.md` becomes `dave.md`. Both happen
 automatically through the same install / John-boot migration above — nothing extra to do.
 
-### Doing it manually (optional)
-
-If you'd rather migrate without invoking John, rename the files yourself from the project root (each line is
-a no-op if that old file isn't present):
-
-```bash
-cd .scrum/memory
-mv .fenny.md     .john.md  2>/dev/null
-mv .disha.md     .penny.md 2>/dev/null
-mv .parminder.md .aria.md  2>/dev/null
-mv .david.md     .dave.md  2>/dev/null
-mv .dev.md       .dave.md  2>/dev/null
-mv .harpreet.md  .remy.md  2>/dev/null
-mv .murat.md     .tess.md  2>/dev/null
-```
+If both the old and new memory files exist, inspect both before merging
+anything. The installer preserves both copies and reports the collision.
 
 ## 3. Existing status / bus / docs (no action needed)
 
@@ -129,6 +123,8 @@ but it isn't required.
 
 ## Rolling back
 
-Re-install the previous release's agents and rename the memory files back (the reverse of step 2's manual
-commands — `.dave.md` → `.dev.md` to return to v0.3.x, or → `.david.md` for v0.1.x). The `.scrum/` data
-format is unchanged across the renames, so no data is lost in either direction.
+Stop workers and preserve a copy of the project's `.scrum/` tree before
+returning to a previous release. Restore its agent definitions in the same
+scope and use the memory names expected by that release. For example, v0.3.x
+uses `.dev.md` for Dave. Check for an existing destination before renaming a
+file so that you preserve both histories.

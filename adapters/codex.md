@@ -19,3 +19,10 @@ project paths when supported; otherwise explicitly transfer artifacts and result
 back to John's workspace. Do not assume worker filesystem changes are shared.
 If delegation is unavailable, report that full scrum execution needs subagents.
 Offer planning-only assistance as your own work without claiming a team ran.
+
+Give each participant its actual agent path or ID. When available, use
+send_message for running peers and followup_task to resume idle recipients.
+Check tools exposed to the worker as well as the parent. If only the parent
+can route, John forwards the original ID and text. Reuse live agents across
+exchanges and wait for results. The main workspace owns the room even if
+the worker edits a different checkout.

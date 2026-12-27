@@ -22,6 +22,30 @@ project/user installs, customized-file reuse, missing-file repair, read-only
 inspection, legacy state relocation, competing state trees, and Git-root resolution. It does
 not contact model APIs or modify real user agent installations.
 
+The room tests use separate processes and both installed helpers plus the
+ChatGPT package copy. They cover concurrent claims and messages, retry keys,
+unanswered questions, queued work, stale claims, project moves, real Git
+worktrees, history integrity and reinstall. They do not exercise model routing.
+
+## Live pairing exercise
+
+In a disposable project with an approved small bug, record the host and how
+each role was loaded. Check the following separately for each host.
+
+1. Ask John to verify messaging. Capture a question and the recipient's reply
+   from separate workers. Identify direct delivery, shared room, relay or a
+   missing capability. A written question alone proves only that it was saved.
+2. Give Tess a test file and Dave the implementation file. Ask for the first
+   failing input, expected and actual result, a peer response and a rerun.
+   Compare the transcript with the actual diff and command output.
+3. Have Remy review the integrated change independently. Resume Tess to
+   verify that same revision. Check for unresolved questions, abandoned
+   claims and evidence for every status transition.
+4. Stop the workers, reopen the same project, and ask for a read-only stand-up.
+   Verify the decision and outstanding work survive without modifying state.
+   Test a client with limited delegation separately. John should identify any
+   unavailable capability and avoid inventing a conversation.
+
 ## Live acceptance test (manual, requires both clients)
 
 These are acceptance instructions, not a record of a completed live test.

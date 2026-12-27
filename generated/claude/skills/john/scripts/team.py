@@ -1,0 +1,284 @@
+"""Project team room. Run with Python 3.9+ on a shared POSIX filesystem."""
+import argparse
+from datetime import datetime, timezone
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+ROLES = ("john", "penny", "aria", "dave", "remy", "tess")
+CHANNELS = ("general", "architecture", "development", "reviews", "testing")
+KINDS = ("note", "question", "answer", "challenge", "decision", "meeting", "block", "result")
+MODES = ("quiet", "collaborative", "team-room")
+READS = ("overview", "inbox", "feed", "board", "history")
+
+
+def identifier(value):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}", value):
+        raise argparse.ArgumentTypeError("use a short identifier without spaces or slashes")
+    return value
+
+
+def person(name):
+    if name in ROLES or re.fullmatch(r"(penny|aria|dave|remy|tess)-[1-9][0-9]*", name):
+        return name
+    raise argparse.ArgumentTypeError("unknown teammate (use a role or e.g. dave-2)")
+
+
+def recipient(name):
+    return name if name == "team" else person(name)
+
+
+def command_line():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", required=True, type=Path, help="John's main project root")
+    parser.add_argument("--as", dest="actor", required=True, type=person, help="assigned participant ID")
+    subs = parser.add_subparsers(dest="action", required=True)
+    for action in READS:
+        cmd = subs.add_parser(action)
+        if action in ("history", "feed", "inbox"):
+            cmd.add_argument("--after", type=int, default=0)
+            cmd.add_argument("--channel", choices=CHANNELS)
+            cmd.add_argument("--story", type=identifier)
+            cmd.add_argument("--thread", type=int)
+    for action in ("send", "reply", "assign", "claim", "submit", "accept", "release", "visibility"):
+        cmd = subs.add_parser(action)
+        cmd.add_argument("--key", type=identifier, help="stable retry ID, unique per sender")
+        if action == "visibility":
+            cmd.add_argument("mode", choices=MODES)
+        elif action == "send":
+            cmd.add_argument("to", type=recipient)
+            cmd.add_argument("--cc", nargs="+", type=person, default=[])
+            cmd.add_argument("--kind", choices=[k for k in KINDS if k != "answer"], default="note")
+            cmd.add_argument("--channel", choices=CHANNELS, default="general")
+            cmd.add_argument("--story", type=identifier)
+        elif action == "reply":
+            cmd.add_argument("parent", type=int)
+        else:
+            cmd.add_argument("task", type=identifier)
+            if action == "assign":
+                cmd.add_argument("owner", type=person)
+                cmd.add_argument("--story", type=identifier, required=True)
+                cmd.add_argument("--depends", nargs="+", type=identifier, default=[])
+                cmd.add_argument("--files", nargs="+", default=[], help="exclusive paths, omit for read-only")
+            elif action == "claim":
+                cmd.add_argument("--worktree", help="existing, separate Git worktree for these edits")
+            else:
+                cmd.add_argument("--claim", required=True, type=int, help="claim event number")
+        if action not in ("claim", "visibility"):
+            cmd.add_argument("text", help="message, assignment, evidence or recovery reason")
+    return parser.parse_args()
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def read_events(room):
+    events = []
+    for path in sorted(room.glob("*.json")):
+        require(not path.is_symlink(), "unexpected symlink in team room")
+        event = json.loads(path.read_text(encoding="utf-8"))
+        number = len(events) + 1
+        require(path.name == f"{number:010d}.json" and event["id"] == number,
+                "incomplete room history, restore the missing event before continuing")
+        events.append(event)
+    return events
+
+
+def publish(room, event):
+    # Publish only complete records. The directory lock serializes check-and-claim.
+    with tempfile.NamedTemporaryFile(mode="w", dir=room, delete=False, encoding="utf-8") as tmp:
+        try:
+            json.dump(event, tmp, ensure_ascii=False, indent=2)
+            tmp.write("\n")
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            os.link(tmp.name, room / f"{event['id']:010d}.json")
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+
+def project_path(root, name):
+    path = Path(name)
+    require(not path.is_absolute() and ".." not in path.parts and path.parts,
+            "declare project-relative edit paths")
+    resolved = (root / path).resolve().relative_to(root)
+    require(resolved == path and resolved.parts[0] not in (".git", ".scrum"),
+            "declare real project files, outside Git metadata and shared state")
+    return path.as_posix()
+
+
+def separate_worktree(root, name):
+    target = Path(name).resolve(strict=True)
+    require(target != root, "use a distinct worktree or omit --worktree")
+    raw = subprocess.check_output(["git", "-C", str(root), "worktree", "list", "--porcelain", "-z"])
+    roots = {Path(os.fsdecode(x[9:])).resolve() for x in raw.split(b"\0") if x.startswith(b"worktree ")}
+    require(root in roots and target in roots, "worktree must belong to the same Git repository")
+    return target
+
+
+def board(events):
+    tasks = {}
+    for event in events:
+        action = event["action"]
+        if "task" not in event:
+            continue
+        name = event["task"]
+        if action == "assign":
+            tasks[name] = {**event, "state": "queued"}
+        elif action == "claim":
+            tasks[name].update(state="active", claim=event["id"], workspace=event["workspace"],
+                               project=event.get("project"))
+        elif action == "release":
+            tasks[name].update(state="queued", reason=event["text"])
+            for field in ("workspace", "claim", "evidence", "project"):
+                tasks[name].pop(field, None)
+        elif action == "submit":
+            tasks[name].update(state="submitted", evidence=event["text"])
+        elif action == "accept":
+            tasks[name].update(state="accepted", acceptance=event["text"])
+        tasks[name]["updated"] = event["id"]
+    for task in tasks.values():
+        task["waiting_for"] = [d for d in task["depends"] if tasks[d]["state"] != "accepted"]
+        if task["state"] == "queued":
+            # An old invitation becomes relevant again on release or prerequisite acceptance.
+            for dependency in task["depends"]:
+                if tasks[dependency]["state"] == "accepted":
+                    task["updated"] = max(task["updated"], tasks[dependency]["updated"])
+    return tasks
+
+
+def task_change(event, tasks, root):
+    action, name, actor = event["action"], event["task"], event["actor"]
+    if action == "assign":
+        require(name not in tasks, "assignment ID already used")
+        require(all(d in tasks for d in event["depends"]), "define prerequisite tasks first")
+        return
+    require(name in tasks, "unknown assignment")
+    task = tasks[name]
+    if action == "claim":
+        require(actor == task["owner"], "different assignment owner")
+        require(task["state"] == "queued" and not task["waiting_for"], "busy, finished or waiting for dependencies")
+        workspace = separate_worktree(root, event["worktree"]) if event["worktree"] else root
+        event["workspace"] = str(workspace)
+        event["project"] = str(root)
+        for name in task["files"]:
+            project_path(workspace, name)
+        for other in tasks.values():
+            if other["state"] not in ("active", "submitted"):
+                continue
+            require(other["project"] == str(root), "reconcile outstanding claims from another project root")
+            if other["workspace"] != str(workspace):
+                continue
+            for left in map(Path, task["files"]):
+                for right in map(Path, other["files"]):
+                    require(left != right and left not in right.parents and right not in left.parents,
+                            f"edit overlaps {other['task']} in this workspace")
+        return
+    require(event["claim"] == task.get("claim"), "stale or missing claim")
+    if action == "submit":
+        require(actor == task["owner"] and task["state"] == "active", "only the active owner can submit")
+    elif action == "accept":
+        require(task["state"] == "submitted", "verify submitted evidence first")
+    elif action == "release":
+        require(task["state"] in ("active", "submitted"), "claim is no longer outstanding")
+
+
+def run(args, root, events, room):
+    tasks = board(events)
+    messages = [e for e in events if e["action"] in ("send", "reply")]
+    mode = next((e["mode"] for e in reversed(events) if e["action"] == "visibility"), "collaborative")
+    if args.action == "board":
+        return tasks
+    if args.action == "overview":
+        answered = {e["parent"] for e in messages if e["kind"] == "answer"}
+        return {"visibility": mode, "latest": len(events), "tasks": tasks,
+                "pending": [e for e in messages if e["kind"] == "question" and e["id"] not in answered]}
+    if args.action in ("inbox", "feed", "history"):
+        selected = [e for e in messages if e["id"] > args.after
+                    and (args.channel is None or e["channel"] == args.channel)
+                    and (args.story is None or e["story"] == args.story)
+                    and (args.thread is None or e["thread"] == args.thread)]
+        if args.action == "inbox":
+            inbox = [e for e in selected if args.actor in (e["to"], *e["cc"])
+                     or (e["to"] == "team" and e["actor"] != args.actor)]
+            if args.channel is None and args.thread is None:
+                inbox.extend(task for task in tasks.values() if task["owner"] == args.actor
+                             and task["updated"] > args.after and task["state"] == "queued"
+                             and (args.story is None or task["story"] == args.story))
+            return sorted(inbox, key=lambda e: e.get("updated", e["id"]))
+        if args.action == "feed" and mode != "team-room":
+            visible = {"decision", "block", "result"}
+            if mode == "collaborative":
+                visible.update(("question", "answer", "challenge", "meeting"))
+            return [e for e in selected if e["kind"] in visible]
+        return selected
+
+    request = {k: v for k, v in vars(args).items() if k != "project"}
+    if args.action == "assign":
+        request["files"] = [project_path(root, path) for path in args.files]
+    if args.key:
+        for previous in events:
+            if previous["actor"] == args.actor and previous.get("key") == args.key:
+                require(all(previous.get(k) == v for k, v in request.items()), "retry key reused for different input")
+                if args.action == "claim":
+                    task = tasks[args.task]
+                    require(task["state"] == "active" and task["claim"] == previous["id"]
+                            and task["project"] == str(root), "expired claim, check board before retry")
+                return previous
+    if "text" in request:
+        require(request["text"].strip(), "provide a nonempty message or evidence")
+    if args.action in ("assign", "accept", "release", "visibility"):
+        require(args.actor == "john", "John coordinates assignments and visibility")
+    event = dict(request, id=len(events) + 1, time=datetime.now(timezone.utc).isoformat())
+    if args.action == "send":
+        require(args.to != args.actor, "choose another recipient")
+        require(args.kind != "question" or args.to != "team", "address a question to one owner")
+        event["thread"] = event["id"]
+    elif args.action == "reply":
+        parent = next((e for e in messages if e["id"] == args.parent), None)
+        require(parent and parent["actor"] != args.actor, "reply to a real peer message")
+        require(parent["to"] in ("team", args.actor) or args.actor in parent["cc"], "not a recipient")
+        answer = parent["kind"] == "question" and parent["to"] == args.actor
+        event.update(thread=parent["thread"], story=parent["story"], channel=parent["channel"],
+                     to=parent["actor"], cc=sorted(set([parent["to"], *parent["cc"]]) - {args.actor, "team"}),
+                     kind="answer" if answer else "note")
+    elif args.action != "visibility":
+        task_change(event, tasks, root)
+    publish(room, event)
+    return event
+
+
+def main():
+    args = command_line()
+    root = args.project.resolve(strict=True)
+    state = root / ".scrum"
+    room = state / "room"
+    require(state.is_dir() and not state.is_symlink(), "John must initialize shared .scrum first")
+    require(not room.is_symlink(), "team room cannot be a symlink")
+    if args.action in READS and not room.exists():
+        return run(args, root, [], room)
+    if args.action not in READS:
+        room.mkdir(mode=0o700, exist_ok=True)
+    fd = os.open(room, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH if args.action in READS else fcntl.LOCK_EX)
+        result = run(args, root, read_events(room), room)
+        if args.action not in READS:
+            os.fsync(fd)
+        return result
+    finally:
+        os.close(fd)
+
+
+if __name__ == "__main__":
+    try:
+        print(json.dumps(main(), ensure_ascii=False, indent=2))
+    except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Team room: {error}")
