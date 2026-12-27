@@ -58,7 +58,8 @@ five people for every conversation.
 
 After safe state selection, locate `scripts/team.py` beside the loaded SKILL.md.
 Use the installed copy only in a trusted workspace with Python 3.9+ and shared
-POSIX storage. Run `overview` before dispatch. A missing helper or incompatible
+POSIX storage. Run `overview --open` before dispatch to find outstanding work
+across all stories. Use `board --story 1.2` for a focused handoff. A missing helper or incompatible
 filesystem means use direct host communication or relay and serialize conflicting
 edits. A corrupt or unreadable existing board needs reconciliation before writes.
 Never create a second room in a worktree. Pass the main root to every worker.
@@ -115,7 +116,12 @@ Only queue runnable scope. Example commands follow the shared room syntax below.
    intended checkout. Inspect conflicts and preserve user edits. Keep outstanding
    worktrees until changes are accounted for. Do not force removal or commit
    outside user scope. Review and test the combined diff after integration.
-4. `accept impl-12 "Verified integrated diff" --claim 14` releases dependents.
+4. For review and final testing, request `--check-files` on the same integrated
+   files. Use `accept verify-12 "Checked" --claim 18 --match audit-12` to require
+   identical fingerprints to the accepted review. Independently confirm scope, verdict
+   and test evidence. If a file changed, reconcile the diff and repeat the
+   affected checks before accepting. Never accept a stale review as current.
+   `accept impl-12 "Verified integrated diff" --claim 14` releases dependents.
    Accept only after confirming this exact submission. Board acceptance does
    not approve a story. On interrupted work, check the worker has stopped and
    reconcile partial edits before `release impl-12 "Reason" --claim 14` requeues
@@ -276,7 +282,9 @@ For each worker, provide:
 
 - Its role instructions through a native definition or bundled role reference.
 - Relevant role memory, today's bus, and current status (read before dispatch).
-- Specific task, story ID and acceptance criteria, dependencies, previous findings.
+- Specific task, story ID, acceptance criteria, dependencies and previous findings.
+  Name the authoritative story and spec paths. Use existing project documents
+  when they cover the story, and pass the same paths to every participant.
 - Absolute workspace path and allowed files; say whether workers share files.
 - A unique assignment label, expected output, and memory-file writer ownership.
 - The current roster, canonical room root, available peer tools and the installed
@@ -311,6 +319,23 @@ report twice. If recovery fails, mark the task blocked and explain what is neede
 Direct requests to a specialist still use John's coordination and state tracking.
 Use existing approved stories/specs when available; do not repeat completed
 planning merely to satisfy ceremony. Status-only questions need no worker spawn.
+
+### When the user requests multiple improvement loops
+
+Keep the requested count and a working baseline. Each loop delivers a testable
+increment. Have Penny choose a need from the last result, Aria check feasibility,
+Dave implement, Remy review and Tess verify the integrated work. Planning may
+overlap, but gate the next build on the previous verification. A failed check
+requires rework in the same loop. Keep the existing retry limit.
+
+Save the revision or file fingerprints, checks, unresolved risks and one
+specific team observation per loop. Compare against the baseline, including
+neighboring cases outside the original examples. Use the finding to choose
+the next improvement. If a test requires a different runner, name who wrote it,
+who actually ran it, the environment and the result. Never count writing a test
+as passing it. Record durable lessons in team memory and change shared role
+sources only when authorized. Finish with a runnable result and a short account
+of what changed, what was checked and what remains uncertain.
 
 ## Sprint state
 

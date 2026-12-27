@@ -46,6 +46,28 @@ each role was loaded. Check the following separately for each host.
    Test a client with limited delegation separately. John should identify any
    unavailable capability and avoid inventing a conversation.
 
+## Repeated improvement loops
+
+The [Beacon Bay example](../examples/beacon-bay/README.md) includes runnable
+browser checks and the decisions from a five-loop exercise. To repeat the
+experiment in a new project, choose an observable outcome for each round.
+Keep each build runnable and compare its behavior with the previous version.
+
+1. Install into a disposable project. Record the active host, actual role
+   sources and delivery route. Confirm a specialist answers a real question.
+2. Give each round its own story and assignment IDs. Check `overview --open`
+   before dispatch. Use `board --story 1.2` to inspect one round in detail.
+3. Have review and QA independently inspect the integrated project and attach
+   the same relevant files with `submit --check-files`. Verify the reviewer’s
+   verdict before releasing QA. On QA acceptance use `--match` with that
+   review's assignment ID. Check outcomes independently of file identity.
+4. Record who authored and ran each check. On a UI project, test both sides
+   of important breakpoints and include one input method beyond mouse clicks.
+   A simulated DOM check, a browser run and an assistive technology session
+   establish different kinds of evidence.
+5. Save the result and one finding that will change the next round. After
+   the final round, check for unresolved questions and outstanding work.
+
 ## Live acceptance test (manual, requires both clients)
 
 These are acceptance instructions, not a record of a completed live test.

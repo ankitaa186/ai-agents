@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -40,10 +41,12 @@ def command_line():
     subs = parser.add_subparsers(dest="action", required=True)
     for action in READS:
         cmd = subs.add_parser(action)
+        cmd.add_argument("--story", type=identifier)
+        if action in ("overview", "board"):
+            cmd.add_argument("--open", action="store_true", help="omit accepted assignments")
         if action in ("history", "feed", "inbox"):
             cmd.add_argument("--after", type=int, default=0)
             cmd.add_argument("--channel", choices=CHANNELS)
-            cmd.add_argument("--story", type=identifier)
             cmd.add_argument("--thread", type=int)
     for action in ("send", "reply", "assign", "claim", "submit", "accept", "release", "visibility"):
         cmd = subs.add_parser(action)
@@ -69,6 +72,12 @@ def command_line():
                 cmd.add_argument("--worktree", help="existing, separate Git worktree for these edits")
             else:
                 cmd.add_argument("--claim", required=True, type=int, help="claim event number")
+                if action == "submit":
+                    cmd.add_argument("--check-files", nargs="+", metavar="FILE",
+                                     help="fingerprint files for comparison at acceptance")
+                if action == "accept":
+                    cmd.add_argument("--match", type=identifier, metavar="TASK",
+                                     help="require the same files and hashes as an accepted task")
         if action not in ("claim", "visibility"):
             cmd.add_argument("text", help="message, assignment, evidence or recovery reason")
     return parser.parse_args()
@@ -123,6 +132,19 @@ def separate_worktree(root, name):
     return target
 
 
+def fingerprints(root, names):
+    result = {}
+    for name in names:
+        path = project_path(root, name)
+        require((root / path).is_file(), f"missing evidence file: {path}")
+        digest = hashlib.sha256()
+        with (root / path).open("rb") as stream:
+            for chunk in iter(lambda: stream.read(131072), b""):
+                digest.update(chunk)
+        result[path] = digest.hexdigest()
+    return result
+
+
 def board(events):
     tasks = {}
     for event in events:
@@ -137,10 +159,12 @@ def board(events):
                                project=event.get("project"))
         elif action == "release":
             tasks[name].update(state="queued", reason=event["text"])
-            for field in ("workspace", "claim", "evidence", "project"):
+            for field in ("workspace", "claim", "evidence", "project", "sha256"):
                 tasks[name].pop(field, None)
         elif action == "submit":
             tasks[name].update(state="submitted", evidence=event["text"])
+            if "sha256" in event:
+                tasks[name]["sha256"] = event["sha256"]
         elif action == "accept":
             tasks[name].update(state="accepted", acceptance=event["text"])
         tasks[name]["updated"] = event["id"]
@@ -184,8 +208,24 @@ def task_change(event, tasks, root):
     require(event["claim"] == task.get("claim"), "stale or missing claim")
     if action == "submit":
         require(actor == task["owner"] and task["state"] == "active", "only the active owner can submit")
+        if event.get("check_files"):
+            require(task["project"] == str(root), "reconcile the moved project before submitting")
+            workspace = Path(task["workspace"])
+            if workspace != root:
+                require(separate_worktree(root, workspace) == workspace, "worktree moved")
+            event["sha256"] = fingerprints(workspace, event["check_files"])
     elif action == "accept":
         require(task["state"] == "submitted", "verify submitted evidence first")
+        if event.get("match"):
+            previous = tasks.get(event["match"])
+            require(previous and previous["state"] == "accepted" and previous["story"] == task["story"],
+                    "match requires an accepted task for this story")
+            require(previous.get("sha256") and previous["sha256"] == task.get("sha256"),
+                    "checked files do not match prior evidence, repeat affected checks")
+        if "sha256" in task:
+            actual = fingerprints(root, task["sha256"])
+            changed = [name for name, digest in actual.items() if task["sha256"][name] != digest]
+            require(not changed, "submitted files differ in main checkout: " + ", ".join(changed))
     elif action == "release":
         require(task["state"] in ("active", "submitted"), "claim is no longer outstanding")
 
@@ -194,6 +234,12 @@ def run(args, root, events, room):
     tasks = board(events)
     messages = [e for e in events if e["action"] in ("send", "reply")]
     mode = next((e["mode"] for e in reversed(events) if e["action"] == "visibility"), "collaborative")
+    # Resolve prerequisites and replies against the entire log before narrowing a view.
+    if args.action in READS and args.story is not None:
+        tasks = {k: t for k, t in tasks.items() if t["story"] == args.story}
+        messages = [e for e in messages if e["story"] == args.story]
+    if args.action in ("overview", "board") and args.open:
+        tasks = {k: t for k, t in tasks.items() if t["state"] != "accepted"}
     if args.action == "board":
         return tasks
     if args.action == "overview":
@@ -203,15 +249,13 @@ def run(args, root, events, room):
     if args.action in ("inbox", "feed", "history"):
         selected = [e for e in messages if e["id"] > args.after
                     and (args.channel is None or e["channel"] == args.channel)
-                    and (args.story is None or e["story"] == args.story)
                     and (args.thread is None or e["thread"] == args.thread)]
         if args.action == "inbox":
             inbox = [e for e in selected if args.actor in (e["to"], *e["cc"])
                      or (e["to"] == "team" and e["actor"] != args.actor)]
             if args.channel is None and args.thread is None:
                 inbox.extend(task for task in tasks.values() if task["owner"] == args.actor
-                             and task["updated"] > args.after and task["state"] == "queued"
-                             and (args.story is None or task["story"] == args.story))
+                             and task["updated"] > args.after and task["state"] == "queued")
             return sorted(inbox, key=lambda e: e.get("updated", e["id"]))
         if args.action == "feed" and mode != "team-room":
             visible = {"decision", "block", "result"}

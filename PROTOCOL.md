@@ -69,6 +69,8 @@ For a default project install, run these inspection commands from the main root.
 ```bash
 room="$PWD/.agents/skills/john/scripts/team.py"
 python3 "$room" --project "$PWD" --as john overview
+python3 "$room" --project "$PWD" --as john overview --open
+python3 "$room" --project "$PWD" --as john board --story 1.2
 python3 "$room" --project "$PWD" --as john feed --after 0
 python3 "$room" --project "$PWD" --as john history --story 1.2
 python3 "$room" --project "$PWD" --as john board
@@ -117,6 +119,14 @@ In read-only sessions skip all writes, including room updates and bus pruning.
    John verifies the integrated files before running
    `accept fix-12 "Checked combined diff" --claim 7`. This releases dependent
    work. Remy and Tess still own review and testing verdicts.
+   For checked files, append `--check-files src/parser.py tests/parser.py` to
+   the submit command. The helper records the named files' SHA-256 hashes in
+   the claimed checkout and compares them with the main checkout at acceptance.
+   A missing or changed file leaves the submission pending. Compare review
+   and test fingerprints, inspect any differences and repeat affected checks.
+   Append `--match review-12` to the final test acceptance to require exactly the
+   same named files and hashes as that accepted review of the same story.
+   Hashes cover only named files and do not attest that a test ran.
 4. After interruption, check the board, current files and actual workers.
    Once the owner has stopped and partial work has been accounted for,
    John can use `release fix-12 "Worker stopped, patch preserved" --claim 7`

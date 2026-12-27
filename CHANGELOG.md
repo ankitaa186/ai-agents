@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add Beacon Bay, a five-loop offline game example. Filter the board by story
+  or open work, attach file fingerprints to submissions, and match a final
+  test handoff to the exact files in an accepted review.
+
 - Let specialists ask each other questions, challenge proposals and pair on fixes.
   John verifies the available communication route and can relay messages.
 - Bundle a shared project room with threaded conversations, role inboxes,

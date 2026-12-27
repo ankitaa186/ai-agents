@@ -153,6 +153,21 @@ class TeamRoom(unittest.TestCase):
         self.call("john", "release", "one", "old session stopped", "--claim", claim["id"], host=2)
         self.call("dave-2", "claim", "two", host=2)
 
+    def test_standup_preserves_cross_story_dependencies_and_pending_questions(self):
+        self.assign("base", "aria")
+        self.call("john", "assign", "next", "dave", "Build", "--story", "1.3", "--depends", "base")
+        question = self.call("dave", "send", "aria", "Approved?", "--story", "1.3", "--kind", "question")
+        self.assertEqual(self.call("john", "board", "--story", "1.3")["next"]["waiting_for"], ["base"])
+        claim = self.call("aria", "claim", "base")["id"]
+        self.call("aria", "submit", "base", "Draft completed", "--claim", claim)
+        self.call("john", "accept", "base", "Checked draft", "--claim", claim)
+        open_work = self.call("john", "overview", "--open", host=1)
+        self.assertEqual(list(open_work["tasks"]), ["next"])
+        self.assertEqual(open_work["tasks"]["next"]["waiting_for"], [])
+        self.assertEqual(open_work["pending"], [question])
+        self.assertEqual(self.call("john", "overview", "--story", "1.2")["pending"], [])
+        self.assertEqual(len(self.call("john", "board")), 2)
+
     def test_overlapping_edits_require_real_separate_worktree(self):
         git = ["git", "-C", str(self.root)]
         for args in (["init", "-q"], ["-c", "user.name=Test", "-c", "user.email=test@example.org",
@@ -168,6 +183,47 @@ class TeamRoom(unittest.TestCase):
         second = self.call("dave-2", "claim", "second", "--worktree", other)
         self.assertEqual(Path(second["workspace"]), other.resolve())
         self.assertFalse((other / ".scrum").exists())
+        (other / "logic.py").write_text("tested")
+        self.call("dave-2", "submit", "second", "Checked", "--claim", second["id"],
+                  "--check-files", "logic.py")
+        accept = ("accept", "second", "Integrated", "--claim", second["id"])
+        self.call("john", *accept, fails="missing evidence file")
+        (self.root / "logic.py").write_text("different")
+        self.call("john", *accept, fails="differ in main checkout")
+        (self.root / "logic.py").write_text("tested")
+        self.call("john", *accept, host=1)
+
+    def test_changed_review_evidence_blocks_acceptance_until_rechecked(self):
+        self.assign("review", "remy")
+        claim = self.call("remy", "claim", "review")["id"]
+        source = self.root / "main.js"
+        source.write_text("original")
+        submit = ("submit", "review", "Checks passed", "--claim", claim, "--check-files")
+        self.call("remy", *submit, ".scrum/status.md", fails="shared state")
+        evidence = self.call("remy", *submit, "main.js", "--key", "first")
+        source.write_text("modified")
+        self.assertEqual(self.call("remy", *submit, "main.js", "--key", "first"), evidence)
+        self.call("john", "accept", "review", "done", "--claim", claim, fails="main.js")
+        self.assertEqual(self.call("john", "board")["review"]["state"], "submitted")
+        self.call("john", "release", "review", "Redo review", "--claim", claim)
+        self.assertNotIn("sha256", self.call("john", "board")["review"])
+
+    def test_match_requires_same_reviewed_and_tested_files(self):
+        path = self.root / "game.js"
+        path.write_text("reviewed")
+        for name, role in (("review", "remy"), ("verify", "tess"), ("later", "tess")):
+            self.assign(name, role)
+            claim = self.call(role, "claim", name)["id"]
+            self.call(role, "submit", name, "Passed", "--claim", claim, "--check-files", "game.js")
+            accept = ("accept", name, "Verified", "--claim", claim)
+            if name == "review":
+                self.call("john", *accept)
+            elif name == "verify":
+                self.call("john", *accept, "--match", "review", host=1)
+                path.write_text("unreviewed change")
+            else:
+                self.call("john", *accept, "--match", "review", fails="do not match")
+        self.assertEqual(self.call("john", "board")["later"]["state"], "submitted")
 
     def test_refuse_unsafe_paths_and_broken_history(self):
         for name in ("../other", ".scrum/status.md", ".git/config", "/tmp/outside"):

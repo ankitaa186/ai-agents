@@ -39,6 +39,9 @@ That exercise used separate workers with installed role instructions. First boot
 checks the capabilities of your own client. Installing the files needs Bash.
 The optional shared room uses Python 3.9+ and a shared POSIX filesystem.
 
+See [Beacon Bay](examples/beacon-bay/README.md) for a playable offline game
+developed over five loops, with the product decisions and checks from each round.
+
 ---
 
 ## Table of Contents

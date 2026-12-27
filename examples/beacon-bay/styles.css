@@ -1,0 +1,316 @@
+:root {
+  color-scheme: dark;
+  --paper: #fff4dc;
+  --gold: #ffcf68;
+  --ink: #061c2b;
+  --mint: #88ead3;
+  --coral: #ff755c;
+  --edge: clamp(22px, 4vw, 72px);
+  font-family: "Trebuchet MS", Arial, sans-serif;
+  background: var(--ink);
+  color: var(--paper);
+}
+* { box-sizing: border-box; }
+body, h1, h2, p { margin: 0; }
+main { position: relative; isolation: isolate; height: 100vh; height: 100dvh; min-height: 490px; overflow: hidden; }
+.map, #sea, #stops { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map { z-index: -1; }
+.map::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0416228a, transparent 22%, transparent 75%, #04162280);
+  box-shadow: inset 0 0 80px #01172766;
+}
+#compass { position: absolute; width: clamp(106px, 12vw, 198px); left: 87.5%; top: 77.78%; transform: translate(-50%, -50%); color: #b5d5c6; opacity: .76; }
+header, footer { position: absolute; left: var(--edge); right: var(--edge); display: flex; justify-content: space-between; pointer-events: none; }
+header { top: clamp(20px, 5vh, 65px); align-items: flex-start; }
+.eyebrow, h2, .chart-note {
+  font: bold 12px/1.2 "Courier New", monospace;
+  color: var(--gold);
+  letter-spacing: .17em;
+  text-transform: uppercase;
+}
+.eyebrow, #dispatch h2, .value, .instruments, #gauge { display: flex; align-items: center; }
+.eyebrow { gap: 12px; }
+.eyebrow i { width: 32px; height: 10px; background: repeating-linear-gradient(-60deg, var(--gold) 0 4px, transparent 4px 8px); }
+h1 {
+  font: 1000 clamp(44px, 5.65vw, 104px)/1.02 "Arial Black", "DejaVu Sans", sans-serif;
+  letter-spacing: -.075em;
+  margin: 7px 0 0 -.055em;
+  text-shadow: 0 3px 16px #051c31;
+}
+.instruments { gap: clamp(16px, 2vw, 36px); text-shadow: 0 2px 6px var(--ink); }
+.instruments section + section { border-left: 1px solid #78b9b770; padding-left: clamp(16px, 2vw, 36px); }
+.instruments h2 { color: #accec9; }
+.value { margin-top: 5px; line-height: 1; font-size: clamp(26px, 2.7vw, 46px); font-weight: 800; }
+.value small { font-size: .58em; color: #a1c5c6; margin: 5px 0 0 2px; }
+#gauge { gap: 4px; margin-left: 10px; transform: skewX(-12deg); }
+#gauge i { width: clamp(7px, .8vw, 14px); height: clamp(16px, 1.65vw, 30px); background: #40606b; }
+#gauge .full { background: var(--gold); }
+button { cursor: pointer; color: inherit; font: inherit; padding: 0; border: none; background: none; }
+button:focus-visible { outline: 3px solid white; outline-offset: 5px; }
+button:disabled { cursor: default; }
+#reset {
+  pointer-events: auto;
+  position: relative;
+  z-index: 3;
+  width: 46px;
+  height: 46px;
+  border: 1px solid #89bdc482;
+  border-radius: 50%;
+  background: #092538;
+  display: grid;
+  place-items: center;
+}
+#reset:hover { background: #254d5a; }
+#reset svg, #dispatch svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; width: 23px; }
+[data-stop], #cutter { position: absolute; transform: translate(-50%, -50%); }
+[data-stop] { width: 60px; height: 60px; display: grid; place-items: center; border-radius: 50%; }
+.signal {
+  --signal: var(--coral);
+  display: grid;
+  place-items: center;
+  width: 33px;
+  height: 33px;
+  background: var(--signal);
+  border-radius: 50%;
+  box-shadow: 0 0 0 6px #091e2de8, 0 0 0 7px var(--signal), 0 0 0 14px #ff77551f, 0 0 36px 4px #ff63484a;
+  font: 1000 23px/1 "DejaVu Sans", sans-serif;
+  color: var(--ink);
+}
+.saved .signal { --signal: var(--mint); box-shadow: 0 0 0 5px #0b2432, 0 0 0 6px var(--mint); }
+.label {
+  position: absolute;
+  top: calc(100% + 6px);
+  font-size: clamp(15px, 1.38vw, 24px);
+  font-weight: 700;
+  white-space: nowrap;
+  letter-spacing: .01em;
+  text-shadow: 0 1px 4px #00121c, 0 0 9px #001321, 1px 1px 4px #001321;
+}
+[data-stop]:enabled:hover .label { color: var(--gold); }
+[data-stop]:enabled:hover .signal { transform: scale(1.12); }
+.light { width: 85px; position: absolute; bottom: 14px; right: 21px; overflow: visible; filter: drop-shadow(0 3px 4px #00192580); }
+.beam { filter: drop-shadow(0 0 6px #ffdb45); }
+[data-stop="home"] .label { color: var(--gold); top: calc(100% + 2px); }
+#cutter { width: clamp(48px, 4.7vw, 80px); margin-left: 56px; pointer-events: none; filter: drop-shadow(0 4px 4px #05121d); }
+#cutter.docked { margin-left: 25px; }
+footer { bottom: clamp(23px, 5vh, 68px); align-items: flex-end; }
+#dispatch {
+  background: #061d2ef2;
+  border: 1px solid #639c9e7d;
+  border-left: 3px solid var(--gold);
+  padding: 18px 26px 20px;
+  box-shadow: 0 10px 44px #00101e38;
+}
+#dispatch h2 { gap: 10px; }
+#message { display: block; font-size: clamp(21px, 1.95vw, 32px); margin: 9px 0 4px; letter-spacing: -.035em; }
+#hint { color: #b9d4d3; font-size: clamp(14px, 1.1vw, 18px); line-height: 1.45; }
+.chart-note { font-weight: normal; font-size: 10px; color: #93babd; }
+@media (max-width: 730px) {
+  header { display: block; }
+  .eyebrow, h2 { font-size: 10px; }
+  .instruments { margin-top: 14px; gap: 16px; }
+  .instruments section { display: flex; gap: 7px; align-items: center; }
+  .value { margin: 0; font-size: 21px; }
+  #gauge { gap: 2px; margin-left: 6px; }
+  #reset { position: absolute; right: 0; top: 8px; }
+  .chart-note { display: none; }
+  #dispatch { width: 100%; padding: 14px 16px; }
+  #hint { font-size: 13px; }
+  #compass { width: 75px; left: 85%; }
+  #cutter { margin-left: 42px; width: 42px; }
+  #cutter.docked { margin-left: 16px; }
+  .light { width: 66px; }
+  .signal { width: 28px; height: 28px; font-size: 20px; }
+  .label { top: 100%; font-size: 14px; }
+}
+@media (max-height: 620px) {
+  h1 { font-size: 38px; }
+  #dispatch { padding: 10px 16px; }
+  #message { font-size: 18px; margin: 4px 0; }
+  #hint { font-size: 13px; }
+  #compass { width: 80px; }
+  .chart-note { display: none; }
+}
+#mission {
+  position: relative;
+  z-index: 3;
+  pointer-events: auto;
+  cursor: pointer;
+  border: 1px solid #7eb5b77a;
+  border-radius: 5px;
+  background: #0a293b;
+  padding: 5px;
+  font: bold 13px/1.15 Arial, sans-serif;
+  color: var(--paper);
+}
+#mission:focus-visible { outline: 3px solid white; outline-offset: 2px; }
+.tide .tidal { stroke: var(--gold); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.fare {
+  display: block;
+  margin: 4px auto 0;
+  color: #ffe1a5;
+  font: bold 12px/1.1 monospace;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+[aria-current="true"] .fare { color: var(--mint); }
+.blocked .fare { color: #ff937d; text-decoration: line-through; }
+@media (max-width: 420px) {
+  .eyebrow { gap: 6px; letter-spacing: .1em; }
+  .eyebrow i { width: 21px; }
+  #mission { padding: 4px 2px; }
+  .fare { margin-top: 2px; font-size: 11px; }
+}
+@media (max-height: 680px) and (max-width: 730px) {
+  header { top: 13px; }
+  footer { bottom: 14px; }
+  .instruments { margin-top: 9px; }
+  #dispatch { padding: 9px 12px; }
+}
+#announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  overflow: hidden;
+}
+@media (max-width: 730px) {
+  #compass { display: none; }
+  .label, [data-stop="home"] .label { top: calc(100% + 3px); }
+  [data-stop]:focus-visible { outline-offset: 0; }
+}
+@media (max-height: 559px) and (orientation: landscape) {
+  :root { --edge: 14px; }
+  main { min-height: 0; }
+  header { display: flex; top: 9px; align-items: center; }
+  .title { display: flex; flex-direction: row-reverse; align-items: center; gap: 15px; }
+  h1 { margin: 0; font-size: clamp(21px, 4.5vw, 35px); }
+  .eyebrow { font-size: 0; gap: 0; }
+  .eyebrow i, #compass, #dispatch h2 { display: none; }
+  #mission { padding: 6px 4px; }
+  .instruments { margin: 0; gap: 12px; }
+  .instruments section { display: flex; align-items: center; gap: 6px; }
+  .instruments section + section { padding-left: 12px; }
+  .instruments h2 { font-size: 10px; letter-spacing: .09em; }
+  .value { margin: 0; font-size: 20px; }
+  #gauge { gap: 2px; margin-left: 6px; }
+  #reset { position: relative; top: auto; width: 44px; height: 44px; }
+  [data-stop] { width: 46px; height: 46px; }
+  [data-stop]:focus-visible { outline-offset: 1px; }
+  .signal { width: 25px; height: 25px; font-size: 17px; }
+  .light { width: 58px; bottom: 7px; right: 16px; }
+  #cutter { width: 40px; margin-left: 41px; }
+  #cutter.docked { margin-left: 16px; }
+  .label, [data-stop="home"] .label { top: calc(100% + 5px); font-size: 13px; }
+  [data-stop="c"] .label { top: 50%; right: calc(100% + 8px); transform: translateY(-50%); }
+  .fare { font-size: 11px; margin-top: 2px; }
+  footer { bottom: 9px; }
+  #dispatch { display: flex; align-items: center; gap: 14px; width: auto; padding: 9px 13px; }
+  #message { font-size: 16px; margin: 0; white-space: nowrap; }
+  #hint { font-size: 12px; line-height: 1.2; }
+}
+
+#stops { z-index: 1; }
+#cutter svg { display: block; }
+#wake {
+  pointer-events: none;
+  stroke: var(--mint);
+  stroke-width: 2.5px;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px #5dffdd);
+}
+#wake line { vector-effect: non-scaling-stroke; }
+
+/* Keep the voyage record within reach without covering the chart. */
+#log-open {
+  position: relative;
+  z-index: 3;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 6px 13px;
+  border: 1px solid #89bdc482;
+  border-radius: 6px;
+  background: #082437e6;
+  font: bold 14px Arial, sans-serif;
+}
+#log-open:hover, #log-close:hover { background: #224757; }
+#progress { font: bold 14px monospace; color: var(--gold); }
+#logbook {
+  width: min(480px, 94vw);
+  max-width: none;
+  max-height: 92vh;
+  max-height: 92dvh;
+  overflow: hidden;
+  border: 1px solid #7eafad;
+  padding: 0;
+  border-radius: 10px;
+  box-shadow: 0 20px 100px #001322c9;
+  background: #09283a;
+  color: var(--paper);
+}
+#logbook[open] { display: flex; flex-direction: column; }
+#logbook::backdrop { background: #021525c4; backdrop-filter: blur(3px); }
+.log-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px 12px 24px;
+  border-bottom: 1px solid #4c858d;
+  background: repeating-linear-gradient(110deg, #28617322 0 2px, transparent 2px 9px), #0c3449;
+}
+#log-title { color: var(--paper); letter-spacing: -.04em; text-transform: none; font: 800 24px Arial, sans-serif; }
+#log-close { flex: none; width: 44px; height: 44px; border-radius: 50%; font: 26px Arial, sans-serif; }
+.log-pages { padding: 22px 24px; overflow: auto; overscroll-behavior: contain; line-height: 1.5; }
+#log-summary { font-size: 19px; font-weight: bold; color: var(--gold); }
+.log-note, #logbook section p { color: #bddad8; font-size: 14px; }
+#logbook section { padding-top: 16px; margin-top: 16px; border-top: 1px dashed #497683; }
+#logbook h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  font: bold 13px/1.35 monospace;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--mint);
+}
+#logbook h3 span { color: var(--gold); }
+#logbook ul { margin: 0; padding: 0; list-style: none; }
+#logbook li { position: relative; padding: 5px 0 5px 22px; font-size: 15px; }
+#logbook li::before { position: absolute; left: 0; content: "✓"; color: var(--mint); }
+@media (max-width: 860px), (max-height: 559px) {
+  #log-open { flex-direction: column; gap: 2px; padding: 4px 7px; font-size: 12px; }
+  #progress { font-size: 13px; }
+}
+@media (max-width: 730px) and (min-height: 560px) {
+  .instruments { margin-top: 2px; gap: 12px; }
+  .instruments section + section { padding-left: 12px; }
+  #log-open { margin-left: auto; }
+  h1 { font-size: clamp(33px, 10.5vw, 44px); }
+}
+@media (max-height: 559px) and (orientation: landscape) {
+  .title { gap: 10px; }
+  h1 { font-size: clamp(19px, 4vw, 35px); }
+  .instruments { gap: 9px; }
+  .instruments section + section { padding-left: 9px; }
+}
+@media (max-height: 559px) and (max-width: 550px) {
+  #gauge { display: none; }
+  .instruments section { flex-direction: column; gap: 2px; }
+}
+@media (max-width: 420px), (max-height: 559px) {
+  .log-heading { padding: 7px 12px 7px 16px; }
+  #log-title { font-size: 21px; }
+  .log-pages { padding: 14px 16px; }
+  #log-summary { font-size: 16px; }
+  #logbook section { margin-top: 12px; padding-top: 12px; }
+  #logbook li { font-size: 14px; }
+}
