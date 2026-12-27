@@ -24,7 +24,7 @@ one at a time. Use `/john` in Claude Code or select the John skill where availab
 
 ```text
 $john Initialize the team. Check whether two specialists can exchange a question and answer.
-$john Use team-room visibility. Have Penny and Aria challenge the next story before we build it.
+$john Have Penny and Aria challenge the next story before we build it.
 $john Pair Dave and Tess on the approved fix. Have Remy review the combined diff and Tess rerun the tests.
 $john Run a stand-up. Who is blocked, what changed and what needs my decision?
 ```
@@ -106,9 +106,10 @@ The team works inside a host session. No server or background service is require
   lessons. He checks unfinished work against actual files and workers on resume.
   Another host can take over after the first session has stopped.
 
-Ask John for **quiet** to see decisions, blockers and results, **collaborative**
-(the default) to include questions, answers, challenges and meeting outcomes,
-or **team-room** for all recorded exchanges. These choices filter John's updates.
+John shows all recorded exchanges in **team-room** mode by default. Existing
+projects keep their saved preference. Ask John for **quiet** to see decisions,
+blockers and results, or **collaborative** to include questions, answers,
+challenges and meeting outcomes. These choices filter John's updates.
 They do not hide records or change the host interface. See the
 [room commands and recovery rules](PROTOCOL.md#team-room).
 

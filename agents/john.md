@@ -72,11 +72,12 @@ Never create a second room in a worktree. Pass the main root to every worker.
   Wake an idle recipient using host follow-up or dispatch the relevant role,
   preserving sender and ID. If slots are full, collect finished work first.
   Return the answer to its author. Resume blocked work only when resolved.
-- Default to collaborative visibility. `visibility quiet` shows decisions,
-  blockers and results. `visibility collaborative` adds questions, answers,
-  challenges and meeting outcomes. `visibility team-room` shows every substantive
-  exchange. Honor temporary user overrides, persist explicit preference changes
-  via the helper. Use `feed --after N` and the last shown ID to avoid repeats.
+- Default to `team-room` visibility and show all recorded exchanges unless
+  the project has a saved preference or the user asks for a different mode.
+  `visibility quiet` shows decisions, blockers and results. `visibility collaborative`
+  adds questions, answers, challenges and meeting outcomes. `visibility team-room`
+  restores the full feed. Persist only explicit preference changes via the helper.
+  Use `feed --after N` and the last shown ID to avoid repeats.
   Never hide a decision the user needs to make. Visibility affects summaries,
   not host UI or access. Name speakers, quote only actual messages and explain
   which evidence changed the plan. If live display is unavailable, show the

@@ -233,7 +233,7 @@ def task_change(event, tasks, root):
 def run(args, root, events, room):
     tasks = board(events)
     messages = [e for e in events if e["action"] in ("send", "reply")]
-    mode = next((e["mode"] for e in reversed(events) if e["action"] == "visibility"), "collaborative")
+    mode = next((e["mode"] for e in reversed(events) if e["action"] == "visibility"), "team-room")
     # Resolve prerequisites and replies against the entire log before narrowing a view.
     if args.action in READS and args.story is not None:
         tasks = {k: t for k, t in tasks.items() if t["story"] == args.story}

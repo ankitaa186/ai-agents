@@ -44,7 +44,7 @@ class TeamRoom(unittest.TestCase):
             return json.loads(result.stdout)
 
     def test_cross_host_question_copy_reply_and_replay(self):
-        self.assertEqual(self.call("john", "overview")["visibility"], "collaborative")
+        self.assertEqual(self.call("john", "overview")["visibility"], "team-room")
         self.assertFalse((self.state / "room").exists())
         question = ("send", "aria", "Where should validation live?", "--cc", "tess",
                     "--kind", "question", "--story", "4.1", "--channel", "architecture",
@@ -69,6 +69,10 @@ class TeamRoom(unittest.TestCase):
     def test_visibility_preserves_history_and_survives_reinstall(self):
         notes = [self.call("aria", "send", "team", k, "--kind", k)
                  for k in ("note", "challenge", "decision", "meeting", "block", "result")]
+        for host in range(len(self.helpers)):
+            self.assertEqual(self.call("john", "feed", host=host), notes)
+        self.call("john", "visibility", "collaborative", host=1)
+        self.assertEqual(self.call("john", "overview", host=2)["visibility"], "collaborative")
         self.assertEqual(self.call("john", "feed"), notes[1:])
         self.call("dave", "visibility", "quiet", fails="John")
         self.call("john", "visibility", "quiet")
