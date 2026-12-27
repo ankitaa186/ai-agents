@@ -1,0 +1,86 @@
+"""Serve a read-only view of one local team room. Press Ctrl+C to stop."""
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import secrets
+import sys
+
+sys.dont_write_bytecode = True
+import team
+
+
+def snapshot(root):
+    def read(events, room):
+        mode = team.visibility(events)
+        feed = team.visible_messages([e for e in events if e["action"] in ("send", "reply")], mode)
+        # Expose only display fields. Exclude workspace paths, retry keys and hidden messages.
+        fields = ("id", "time", "kind", "story", "channel", "actor", "to", "text", "thread", "parent")
+        messages = [{key: e[key] for key in fields if key in e} for e in feed]
+        fields = ("task", "story", "state", "owner", "text", "evidence", "acceptance",
+                  "provider", "waiting_for", "updated")
+        tasks = [{key: task[key] for key in fields if key in task}
+                 for task in team.board(events).values()]
+        return dict(project=root.name, latest=len(events), visibility=mode, messages=messages, tasks=tasks)
+
+    return team.with_room(root, True, read)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass  # Keep the private URL out of logs.
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(5)
+
+    def respond(self, status, content, mime="text/plain"):
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'none'; connect-src 'self'; "
+                         "script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                         "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(content)
+
+    def do_GET(self):
+        if self.headers.get("Host") != self.server.authority:
+            return self.respond(403, b"Unknown host")
+        if self.path == self.server.prefix:
+            return self.respond(200, self.server.page, "text/html")
+        if self.path != self.server.prefix + "room":
+            return self.respond(404, b"Unknown page")
+        try:
+            data = json.dumps(snapshot(self.server.root)).encode()
+        except (ValueError, OSError, KeyError, TypeError):
+            return self.respond(503, b"Unable to read a consistent room history")
+        self.respond(200, data, "application/json")
+
+
+def serve(root, port):
+    page = Path(__file__).with_suffix(".html").read_bytes()
+    snapshot(root)  # Fail before listening if state is missing or inconsistent.
+    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+        server.root = root
+        server.page = page
+        server.authority = f"127.0.0.1:{server.server_port}"
+        server.prefix = f"/{secrets.token_urlsafe(24)}/"
+        print(f"http://{server.authority}{server.prefix}", flush=True)
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", type=Path, required=True)
+    parser.add_argument("--port", type=int, default=0, help="loopback port, default is automatic")
+    args = parser.parse_args()
+    try:
+        serve(args.project.resolve(strict=True), args.port)
+    except KeyboardInterrupt:
+        pass
+    except (ValueError, OSError, KeyError, TypeError, OverflowError) as error:
+        sys.exit(f"Dashboard: {error}")

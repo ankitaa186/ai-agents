@@ -11,6 +11,8 @@ needs. They can question each other, work on separate files, challenge a design
 and review the combined result. John keeps the sprint record and reports who
 said what, which checks ran, and where you need to decide.
 
+Follow the [live team room](#watch-the-team-room) or [ask a second provider for a review](#ask-a-second-provider-for-a-review).
+
 Already have this checkout? Run the following from `ai-agents`, replacing
 `/dev/asdas` with your existing project. For a first install, follow the
 [installation guide](#installation). For ChatGPT, use the [plugin package](#chatgpt-package-and-capability-limits).
@@ -288,6 +290,28 @@ specialist reports or claims tests ran. Hosted workspaces need the code and
 To resume between Claude Code and Codex, finish or stop existing workers, open
 the **same checkout**, and invoke John with “resume this sprint.” Parallel sessions
 must not coordinate the same `.scrum/` tree.
+
+### Watch the team room
+
+Ask John to open the local dashboard or start it from an initialized project
+on a POSIX machine with Python 3.9 or newer.
+
+```bash
+python3 .agents/skills/john/scripts/dashboard.py --project .
+# For a Claude-only install use .claude/skills/john/scripts/dashboard.py instead.
+```
+
+Open the private loopback URL printed by the command. Choose a story, filter
+conversations by channel or thread, and expand assignments for dependencies,
+provider, evidence and acceptance. The page refreshes every 2.5 seconds. A
+disconnected browser labels its last snapshot and retries. Role counts reflect
+open assignments or messages sent in the selected story. They cannot establish
+whether a worker is online.
+
+The dashboard reads the existing room without starting agents or changing state.
+It honors saved feed visibility. Task descriptions and evidence remain visible
+in all modes. Keep the link private, avoid forwarding the port, and press
+Ctrl+C to stop. The installer never starts a server.
 
 ### Ask a second provider for a review
 
@@ -601,6 +625,8 @@ bash -n install.sh
 | Personalities and role responsibilities | `agents/{name}.md` |
 | Shared state ownership and handoffs | `shared/coordination.md` |
 | Room, inboxes and assignment checks | `scripts/team.py` |
+| Optional consultations | `adapters/dispatch.py` |
+| Local room dashboard | `scripts/dashboard.py` and `scripts/dashboard.html` |
 | Host invocation and delegation | `adapters/{claude,codex,chatgpt}.md` |
 | Specialist model defaults | `adapters/models.json` (`null` means inherit) |
 | Generated installation artifacts | `generated/` — rebuild rather than edit |

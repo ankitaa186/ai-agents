@@ -127,6 +127,21 @@ Use separate disposable fixtures for these scenarios:
 
 These are behavioral acceptance scenarios, not automated LLM evaluation results.
 
+## Dashboard checkpoint
+
+Start the installed `dashboard.py --project .` with Python in a disposable
+project that has an initialized room. Open its private URL locally.
+
+1. Compare conversation records to `feed` and assignment states to `board`.
+   Check one story, one channel, a thread and a task with submitted evidence.
+2. Send a note containing literal HTML. Verify it appears as text, then switch
+   to quiet visibility. The note must disappear from both UI and JSON. A new
+   result should remain visible. Confirm refresh keeps expanded details open.
+3. Check a phone viewport and a desktop viewport. Disconnect the browser and
+   reconnect. Verify the last snapshot is labeled and live updates resume.
+4. Stop the server. Confirm browsing alone never rewrites state. The automatic
+   tests use an in-memory HTTP handler and do not launch a browser.
+
 ## Mixed-provider checkpoint
 
 `test_dispatch.py` uses offline stand-ins for both commands. For an authorized

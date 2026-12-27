@@ -232,10 +232,23 @@ def task_change(event, tasks, root):
         require(task["state"] in ("active", "submitted"), "claim is no longer outstanding")
 
 
+def visibility(events):
+    return next((e["mode"] for e in reversed(events) if e["action"] == "visibility"), "team-room")
+
+
+def visible_messages(messages, mode):
+    if mode == "team-room":
+        return messages
+    visible = {"decision", "block", "result"}
+    if mode == "collaborative":
+        visible.update(("question", "answer", "challenge", "meeting"))
+    return [e for e in messages if e["kind"] in visible]
+
+
 def run(args, root, events, room):
     tasks = board(events)
     messages = [e for e in events if e["action"] in ("send", "reply")]
-    mode = next((e["mode"] for e in reversed(events) if e["action"] == "visibility"), "team-room")
+    mode = visibility(events)
     # Resolve prerequisites and replies against the entire log before narrowing a view.
     if args.action in READS and args.story is not None:
         tasks = {k: t for k, t in tasks.items() if t["story"] == args.story}
@@ -259,12 +272,7 @@ def run(args, root, events, room):
                 inbox.extend(task for task in tasks.values() if task["owner"] == args.actor
                              and task["updated"] > args.after and task["state"] == "queued")
             return sorted(inbox, key=lambda e: e.get("updated", e["id"]))
-        if args.action == "feed" and mode != "team-room":
-            visible = {"decision", "block", "result"}
-            if mode == "collaborative":
-                visible.update(("question", "answer", "challenge", "meeting"))
-            return [e for e in selected if e["kind"] in visible]
-        return selected
+        return visible_messages(selected, mode) if args.action == "feed" else selected
 
     request = {k: v for k, v in vars(args).items() if k != "project"}
     if args.action == "assign":
@@ -303,19 +311,24 @@ def run(args, root, events, room):
 
 def execute(args):
     root = args.project.resolve(strict=True)
+    return with_room(root, args.action in READS, lambda events, room: run(args, root, events, room))
+
+
+def with_room(root, read_only, operation):
+    """Read a single consistent snapshot, holding the room lock only for local work."""
     state = root / ".scrum"
     room = state / "room"
     require(state.is_dir() and not state.is_symlink(), "John must initialize shared .scrum first")
     require(not room.is_symlink(), "team room cannot be a symlink")
-    if args.action in READS and not room.exists():
-        return run(args, root, [], room)
-    if args.action not in READS:
+    if read_only and not room.exists():
+        return operation([], room)
+    if not read_only:
         room.mkdir(mode=0o700, exist_ok=True)
     fd = os.open(room, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        fcntl.flock(fd, fcntl.LOCK_SH if args.action in READS else fcntl.LOCK_EX)
-        result = run(args, root, read_events(room), room)
-        if args.action not in READS:
+        fcntl.flock(fd, fcntl.LOCK_SH if read_only else fcntl.LOCK_EX)
+        result = operation(read_events(room), room)
+        if not read_only:
             os.fsync(fd)
         return result
     finally:

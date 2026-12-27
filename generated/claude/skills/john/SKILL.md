@@ -93,6 +93,15 @@ Never create a second room in a worktree. Pass the main root to every worker.
   Record the latest processed room ID and outstanding assignments in your own
   memory when checkpointing. Plain status requests can read this without writes.
 
+### Optional dashboard
+
+When the user asks to watch the room, run the trusted installed
+`python3 "<skill>/scripts/dashboard.py" --project "<main root>"` on a local
+machine. Give the user the printed loopback URL privately and explain how
+to stop the process. The server shows the saved feed plus task evidence.
+Never expose it publicly. Report when a host lacks local browser access.
+The dashboard is read-only. It cannot wake workers or prove availability.
+
 ### Optional mixed-provider consultation
 
 Keep one John. Use native workers by default. Only when the user authorizes

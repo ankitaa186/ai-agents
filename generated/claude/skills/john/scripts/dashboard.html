@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Team room</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#18302e;--muted:#586e6b;--line:#d8e1de;--leaf:#14664e;--mono:ui-monospace,'Liberation Mono',monospace}
+body{margin:0;color:var(--ink);background:#f3f6f3;font:15px/1.5 system-ui,sans-serif}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,3.2vw,42px);letter-spacing:-.045em;line-height:1.2;overflow-wrap:anywhere}
+h2{font-size:19px;letter-spacing:-.03em}
+button,select{font:inherit;color:inherit;cursor:pointer;border:1px solid #bfceca;background:white;border-radius:8px;padding:8px 12px;max-width:100%}
+button:hover,select:hover{border-color:var(--leaf)}:focus-visible{outline:3px solid #d89529;outline-offset:3px}
+header{background:#113b34;color:white}
+.wrap,main{width:min(1440px,92%);margin:auto}
+.wrap,.row,.by,.person,.line{display:flex;align-items:center;gap:12px}
+.wrap,.row{justify-content:space-between;flex-wrap:wrap}
+.wrap{padding:17px 0;font-size:17px;font-weight:700;letter-spacing:-.02em}
+.logo{display:grid;grid-template-columns:repeat(2,10px);gap:3px;transform:rotate(-9deg)}
+.logo i{height:10px;background:#c6f28a;border-radius:5px 5px 1px}
+.logo i:last-child{border-radius:1px 5px 5px;background:#77d7ae}
+#connection{font:13px var(--mono);color:#c6f28a}
+#connection[data-error]{color:#ffcf89}
+main{padding:31px 0 50px}
+.label,.tag,time,.count{font:600 12px/1.5 var(--mono)}
+.label{text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:5px}
+.filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}
+#team{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:25px 0 20px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:white}
+.person{min-width:0;padding:18px 14px;gap:10px;border-right:1px solid var(--line)}
+.person:last-child{border:0}
+small{display:block;color:var(--muted);font-size:12px}
+.avatar{display:grid;place-items:center;border-radius:50%;width:36px;height:36px;flex:none;background:#e4ecea;color:#334744;font-weight:750}
+.john{background:#cef1dc;color:#12604a}.penny{background:#dbe9fc;color:#254f88}.aria{background:#d0f2f4;color:#155966}
+.dave{background:#ffebbc;color:#80550b}.remy{background:#ffe0db;color:#913a34}.tess{background:#ebe1fd;color:#673da7}
+.columns{display:grid;grid-template-columns:minmax(0,1.34fr) minmax(350px,1fr);gap:20px;align-items:start}
+section{border:1px solid var(--line);border-radius:14px;background:white;overflow:hidden}
+section>.row{padding:17px 22px;border-bottom:1px solid var(--line);min-height:72px}
+.count{background:#edf2ef;border-radius:5px;padding:3px 7px;color:var(--muted)}
+#thread{font-size:13px;padding:5px 9px}
+article{display:flex;gap:13px;padding:20px 22px;border-bottom:1px solid #e5ebe9}
+article:last-child{border-bottom:none}
+article>div{min-width:0;flex:1}
+.by,.line{gap:8px;flex-wrap:wrap;font-size:14px;overflow-wrap:anywhere}
+time{font-weight:400;color:var(--muted);margin-left:auto}
+.tag{border-radius:5px;padding:2px 7px;color:#345951;background:#ecf2f0}
+.result,.decision,.accepted{color:#146045;background:#dbf5e7}
+.question,.submitted{color:#754b0b;background:#fff0cd}
+.block,.challenge{color:#983431;background:#ffdfd9}
+.active{color:#224f93;background:#e1ebff}
+p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.58;margin-top:7px}
+.meta,.thread{font:12px/1.6 var(--mono);color:var(--muted)}
+.meta{margin-top:10px;overflow-wrap:anywhere}
+.thread{padding:0;background:none;border:0;color:var(--leaf);text-decoration:underline;text-underline-offset:3px}
+#progress{height:5px;background:#eaf0ed}
+#bar{height:100%;background:#30a47c}
+details{border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+summary{padding:15px 20px;cursor:pointer}
+summary::marker{color:#76918a}
+summary b{font-size:14px}
+summary .tag{float:right;margin-left:8px}
+summary small{margin:5px 0 0 18px;font:12px/1.5 var(--mono)}
+.detail{padding:0 20px 18px 38px}
+.detail .label{margin:14px 0 0}
+.empty{padding:28px 20px;color:var(--muted);font-size:14px}
+.jump{display:none;color:var(--leaf);font-size:14px}
+footer{margin:20px 0;color:var(--muted);font-size:13px}
+@media(max-width:1100px){#team{grid-template-columns:repeat(3,1fr)}.person{padding:12px 16px}.person:nth-child(3n){border-right:none}}
+@media(max-width:790px){.jump{display:block}.columns{grid-template-columns:1fr}.wrap,main{width:94%}#team{grid-template-columns:repeat(2,1fr)}.person{border:0;padding:10px 12px}article,section>.row{padding:15px}article{gap:9px}time{margin-left:0;font-size:11px}.avatar{width:30px;height:30px}.filters{width:100%}.filters select{min-width:0;flex:1}.wrap{font-size:15px}#connection{font-size:11px}main{padding-top:20px}#team{margin:17px 0}}
+</style>
+<header><div class="wrap">
+<div class="line"><span aria-hidden="true" class="logo"><i></i><i></i><i></i><i></i></span>Team room</div>
+<span id="connection" role="status">Connecting…</span>
+</div></header>
+<main>
+<div class="row">
+<div><div id="mode" class="label">Project</div><h1 id="project">Team activity</h1></div>
+<div class="filters">
+<select id="story" aria-label="Filter by story"><option value="">All stories</option></select>
+<select id="channel" aria-label="Filter conversations by channel"><option value="">All channels</option></select>
+</div></div>
+<div id="team" aria-label="Assignments by role"></div>
+<div class="columns">
+<section id="conversation"><div class="row"><div class="line"><h2>Conversations</h2><span class="count" id="total">0</span></div>
+<a class="jump" href="#assignments">Assignments ↓</a><button hidden id="thread"></button></div><div id="feed"></div></section>
+<section id="assignments"><div class="row"><h2>Assignments</h2><a class="jump" href="#conversation">Conversations ↑</a><span id="score" class="count"></span></div>
+<div id="progress"><div id="bar"></div></div><div id="board"></div></section>
+</div>
+<footer>Read-only · Role counts reflect assignments, not online presence. Channel filters apply to conversations.</footer>
+</main>
+<script>
+'use strict'
+const byId = id => document.getElementById(id)
+const roles = ['john','penny','aria','dave','remy','tess']
+const states = {active:'In progress',submitted:'In review',queued:'Queued',accepted:'Accepted'}
+const story = byId('story'), channel = byId('channel'), thread = byId('thread')
+const connection = byId('connection')
+let room, focusThread = null
+const title = name => name[0].toUpperCase() + name.slice(1)
+function node(tag, text, cls) {
+  const el = document.createElement(tag)
+  if (text != null) el.textContent = text
+  if (cls) el.className = cls
+  return el
+}
+function avatar(name) {
+  const el = node('span',title(name)[0],'avatar '+name.split('-')[0])
+  el.setAttribute('aria-hidden','true')
+  return el
+}
+function options(select, values) {
+  const previous = select.value
+  select.replaceChildren(select.options[0])
+  for (const value of Array.from(new Set(values.filter(Boolean))).sort())
+    select.add(new Option(select===story?'Story '+value:title(value),value))
+  select.value = previous
+  if (select.selectedIndex<0) select.selectedIndex=0
+}
+function message(m) {
+  const item = node('article'), body = node('div'), by = node('div',null,'by')
+  const date = new Date(m.time)
+  const stamp = node('time',date.toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}))
+  stamp.dateTime=m.time
+  by.append(node('strong',title(m.actor)), node('span','→ '+title(m.to)),node('span',m.kind,'tag '+m.kind),stamp)
+  const meta = node('div', '#'+m.channel+(m.story?'  ·  Story '+m.story:'')+'  ·  ','meta')
+  const link = node('button','Thread #'+m.thread,'thread')
+  link.onclick=()=>{focusThread=m.thread;channel.value='';render();thread.focus()}
+  meta.append(link)
+  body.append(by,node('p',m.text),meta)
+  item.append(avatar(m.actor),body)
+  return item
+}
+function assignment(t,open) {
+  const card=node('details'), summary=node('summary')
+  card.dataset.task=t.task
+  card.open=open.has(t.task)
+  summary.append(node('span',states[t.state],'tag '+t.state),node('b',t.task),
+    node('small',title(t.owner)+(t.provider?' · '+title(t.provider):'')+' · Story '+t.story))
+  const detail=node('div',null,'detail')
+  detail.append(node('p',t.text))
+  if(t.waiting_for.length) detail.append(node('p','Waiting for '+t.waiting_for.join(', ')))
+  for(const [label,value] of [['Evidence',t.evidence],['Acceptance',t.acceptance]]) {
+    if(value) detail.append(node('div',label,'label'),node('p',value))
+  }
+  card.append(summary,detail)
+  return card
+}
+function render() {
+  if (!room) return
+  const matches = e => !story.value || e.story===story.value
+  const tasks=room.tasks.filter(matches)
+  const messages=room.messages.filter(m=>matches(m)&&(!channel.value||m.channel===channel.value)&&
+    (!focusThread||m.thread===focusThread)).reverse()
+  byId('project').textContent=room.project
+  document.title=room.project+' · Team room'
+  byId('mode').textContent=room.visibility.replace('-',' ')+' / '+room.latest+' events'
+  byId('team').replaceChildren(...roles.map(role=>{
+    const who=node('div',null,'person'), text=node('div')
+    const own=tasks.filter(t=>t.owner.split('-')[0]===role)
+    const open=own.filter(t=>t.state!=='accepted').length
+    const count=room.messages.filter(m=>matches(m)&&m.actor.split('-')[0]===role).length
+    text.append(node('strong',title(role)),node('small',open?open+' open':count+' sent'))
+    who.append(avatar(role),text)
+    return who
+  }))
+  thread.hidden=!focusThread
+  thread.textContent='Thread #'+focusThread+' ×'
+  byId('total').textContent=messages.length
+  byId('feed').replaceChildren(...messages.map(message))
+  if (!messages.length) byId('feed').append(node('div','No messages in this view.','empty'))
+  const accepted=tasks.filter(t=>t.state==='accepted').length
+  byId('score').textContent=accepted+' / '+tasks.length+' accepted'
+  byId('bar').style.width=(tasks.length ? 100*accepted/tasks.length : 0)+'%'
+  const open=new Set(Array.from(document.querySelectorAll('details[open]'),d=>d.dataset.task))
+  const order=Object.keys(states)
+  tasks.sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||b.updated-a.updated)
+  byId('board').replaceChildren(...tasks.map(t=>assignment(t,open)))
+  if (!tasks.length) byId('board').append(node('div','No assignments in this view.','empty'))
+}
+story.onchange=channel.onchange=thread.onclick=()=>{focusThread=null;render()}
+function update(next) {
+  if(room && !connection.hasAttribute('data-error') && next.latest===room.latest && next.visibility===room.visibility) return
+  room=next
+  options(story,room.messages.concat(room.tasks).map(e=>e.story))
+  options(channel,room.messages.map(e=>e.channel))
+  render()
+}
+async function refresh() {
+  const controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),5000)
+  try {
+    const response=await fetch('room',{cache:'no-store',signal:controller.signal})
+    if (!response.ok) throw Error()
+    update(await response.json())
+    connection.textContent='● Live · '+new Date().toLocaleTimeString()
+    connection.removeAttribute('data-error')
+  } catch {
+    connection.textContent=room?'Offline · last snapshot':'Room unavailable'
+    connection.setAttribute('data-error','')
+  } finally {
+    clearTimeout(timer)
+    setTimeout(refresh,2500)
+  }
+}
+refresh()
+</script>
+</html>

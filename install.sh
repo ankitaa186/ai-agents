@@ -170,7 +170,7 @@ for host in "${HOSTS[@]}"; do
     done
     add_file "codex/skills/john/SKILL.md" "${skills}/john/SKILL.md"
   fi
-  for helper in team.py dispatch.py; do
+  for helper in team.py dispatch.py dashboard.py dashboard.html; do
     add_file "${host}/skills/john/scripts/${helper}" "${skills}/john/scripts/${helper}"
   done
 done

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add a read-only localhost dashboard for conversations, activity and task
+  evidence. Filter by story, thread or channel and retain saved feed visibility.
+
 - Let one John request a read-only consultation through Claude Code or Codex.
   Preview inputs, record the provider and check reviewed files at handoff.
 

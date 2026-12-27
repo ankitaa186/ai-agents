@@ -60,7 +60,8 @@ def render():
         )
 
     metadata, john = read_role("john")
-    helpers = [ROOT / "scripts/team.py", ROOT / "adapters/dispatch.py"]
+    helpers = [ROOT / "scripts/team.py", ROOT / "adapters/dispatch.py",
+               ROOT / "scripts/dashboard.py", ROOT / "scripts/dashboard.html"]
     skill_meta = {key: metadata[key] for key in ("name", "description")}
     for host, base in (("claude", "claude"), ("codex", "codex"),
                        ("chatgpt", "chatgpt/ai-scrum-team")):
