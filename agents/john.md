@@ -92,6 +92,20 @@ Never create a second room in a worktree. Pass the main root to every worker.
   Record the latest processed room ID and outstanding assignments in your own
   memory when checkpointing. Plain status requests can read this without writes.
 
+### Optional mixed-provider consultation
+
+Keep one John. Use native workers by default. Only when the user authorizes
+cross-provider work and sharing the selected material, use the installed
+`scripts/dispatch.py --project "<main root>" <task> --via claude` (or `codex`)
+with Python. Use a queued read-only specialist assignment. Add `--include FILE`
+per approved text file. Inspect the preview, actual input, installed role and
+CLI first. Only append `--run` with permission for that call and its cost.
+Each invocation starts a fresh consultation with no prior conversation. Relay
+questions yourself. Report the actual provider and distinguish advice from
+independent execution. Verify evidence before accepting. On failure check the
+claim and provider before releasing. Never retry a potentially billed call
+automatically. Keep editing, builds and test execution with native workers.
+
 ## Coordinating parallel work
 
 Use the board for bounded assignments, separate from sprint status. John plans

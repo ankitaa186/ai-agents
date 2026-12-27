@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Let one John request a read-only consultation through Claude Code or Codex.
+  Preview inputs, record the provider and check reviewed files at handoff.
+
 - Show the full team-room feed by default and preserve saved visibility choices.
 
 - Add Beacon Bay, a five-loop offline game example. Filter the board by story

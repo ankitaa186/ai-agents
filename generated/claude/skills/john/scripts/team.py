@@ -34,7 +34,7 @@ def recipient(name):
     return name if name == "team" else person(name)
 
 
-def command_line():
+def command_line(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True, type=Path, help="John's main project root")
     parser.add_argument("--as", dest="actor", required=True, type=person, help="assigned participant ID")
@@ -80,7 +80,7 @@ def command_line():
                                      help="require the same files and hashes as an accepted task")
         if action not in ("claim", "visibility"):
             cmd.add_argument("text", help="message, assignment, evidence or recovery reason")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def require(condition, message):
@@ -156,10 +156,10 @@ def board(events):
             tasks[name] = {**event, "state": "queued"}
         elif action == "claim":
             tasks[name].update(state="active", claim=event["id"], workspace=event["workspace"],
-                               project=event.get("project"))
+                               project=event.get("project"), provider=event.get("provider"))
         elif action == "release":
             tasks[name].update(state="queued", reason=event["text"])
-            for field in ("workspace", "claim", "evidence", "project", "sha256"):
+            for field in ("workspace", "claim", "evidence", "project", "sha256", "provider"):
                 tasks[name].pop(field, None)
         elif action == "submit":
             tasks[name].update(state="submitted", evidence=event["text"])
@@ -214,6 +214,8 @@ def task_change(event, tasks, root):
             if workspace != root:
                 require(separate_worktree(root, workspace) == workspace, "worktree moved")
             event["sha256"] = fingerprints(workspace, event["check_files"])
+            if "reviewed" in event:
+                require(event.pop("reviewed") == event["sha256"], "inputs changed during review")
     elif action == "accept":
         require(task["state"] == "submitted", "verify submitted evidence first")
         if event.get("match"):
@@ -299,8 +301,7 @@ def run(args, root, events, room):
     return event
 
 
-def main():
-    args = command_line()
+def execute(args):
     root = args.project.resolve(strict=True)
     state = root / ".scrum"
     room = state / "room"
@@ -323,6 +324,6 @@ def main():
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(main(), ensure_ascii=False, indent=2))
+        print(json.dumps(execute(command_line()), ensure_ascii=False, indent=2))
     except (ValueError, OSError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         sys.exit(f"Team room: {error}")

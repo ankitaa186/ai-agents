@@ -127,6 +127,16 @@ Use separate disposable fixtures for these scenarios:
 
 These are behavioral acceptance scenarios, not automated LLM evaluation results.
 
+## Mixed-provider checkpoint
+
+`test_dispatch.py` uses offline stand-ins for both commands. For an authorized
+live test in a disposable project, give Remy a small parser with an empty-input
+defect. Preview and then dispatch via Claude. Inspect the finding and independently
+reproduce it before accepting. Request a separate assessment via Codex, check its
+claim and compare the same files with `accept --match`. Change a reviewed file
+and check that stale evidence cannot be accepted. Confirm a missing CLI fails
+before claiming. A preview cannot verify login, billing or provider availability.
+
 ## Compatibility boundaries
 
 - Installed custom agents and skills must be supported by the actual client.
@@ -135,7 +145,7 @@ These are behavioral acceptance scenarios, not automated LLM evaluation results.
 - State-write serialization is an instruction contract, not an enforced lock.
   Simultaneous orchestrators on the same project are unsupported.
 - Plugin packaging is not publication, account installation, or directory approval.
-- Selecting Claude and Codex targets does not mix providers within one session.
+- Selecting both targets installs definitions. Only explicit dispatch runs a second provider.
 
 Official format references:
 

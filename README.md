@@ -263,7 +263,7 @@ For isolated testing, supply a scratch `--project` as well.
 ### ChatGPT package and capability limits
 
 The repository includes a skills-only OpenAI plugin, with a manifest and all
-five role references plus the optional room helper. To prepare an upload archive (requires `zip`):
+five role references plus the optional room tools. To prepare an upload archive (requires `zip`):
 
 ```bash
 mkdir -p dist
@@ -287,8 +287,46 @@ specialist reports or claims tests ran. Hosted workspaces need the code and
 
 To resume between Claude Code and Codex, finish or stop existing workers, open
 the **same checkout**, and invoke John with “resume this sprint.” Parallel sessions
-must not coordinate the same `.scrum/` tree. Mixed OpenAI/Claude workers within a
-single session are not implemented.
+must not coordinate the same `.scrum/` tree.
+
+### Ask a second provider for a review
+
+One John can keep Dave in Codex and ask Claude Code for Remy’s independent
+review, or do the reverse. This is optional. Installing both hosts never starts
+a model. Use a trusted local checkout with Python 3.9+, a shared POSIX room,
+and the selected provider’s authenticated CLI on PATH. A hosted ChatGPT workspace
+without these capabilities cannot dispatch local CLIs.
+
+After John has initialized the project, ask him to preview a consultation or
+run these commands from the target project. For Claude’s install, set
+`tools=.claude/skills/john/scripts`.
+
+```bash
+tools=.agents/skills/john/scripts
+python3 "$tools/team.py" --project . --as john assign review-12 remy \
+  "Check the parser for empty input and report limits" --story 1.2
+python3 "$tools/dispatch.py" --project . review-12 --via claude --include src/parser.py
+```
+
+The preview lists the assignment, CLI, input hashes and timeout. Check the role
+and file contents before adding `--run` to the last command. That sends the
+installed role, task brief and explicitly included UTF-8 files (128 KiB total)
+to the chosen CLI. Use `--via codex` for Codex. Never include secrets.
+Each run can cost money under that CLI’s account. There is one call per run,
+no automatic retry, and a 180-second default timeout (`--timeout 1` to `900`).
+A timeout cannot guarantee remote cancellation or a spending cap.
+
+Consultations use a fresh temporary working directory, Codex’s read-only
+sandbox or Claude’s disabled tool set. Use trusted CLI settings and credentials.
+This limits the intended review scope without providing OS isolation from all
+local files. Prior messages, memory and dependency results are not forwarded
+automatically. John relays any questions in a new assignment. Use native workers
+for edits and independent test execution.
+
+Read `board` to inspect the provider, claim and returned evidence. John checks
+the result and uses the usual `accept` command. Changes to included files
+invalidate the review. On a failed call the claim stays active. Check the CLI
+and billing before John runs `release` with the claim number and reason.
 
 ---
 

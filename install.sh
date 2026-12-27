@@ -162,15 +162,17 @@ for host in "${HOSTS[@]}"; do
     CLAUDE_DEST="${base}"
     for role in john "${ROLES[@]}"; do add_file "claude/agents/${role}.md" "${base}/agents/${role}.md"; done
     add_file "claude/skills/john/SKILL.md" "${base}/skills/john/SKILL.md"
-    add_file "claude/skills/john/scripts/team.py" "${base}/skills/john/scripts/team.py"
+    skills="${base}/skills"
   else
     for role in "${ROLES[@]}"; do
       add_file "codex/agents/ai-scrum-${role}.toml" "${base}/agents/ai-scrum-${role}.toml"
       add_file "codex/skills/john/references/${role}.md" "${skills}/john/references/${role}.md"
     done
     add_file "codex/skills/john/SKILL.md" "${skills}/john/SKILL.md"
-    add_file "codex/skills/john/scripts/team.py" "${skills}/john/scripts/team.py"
   fi
+  for helper in team.py dispatch.py; do
+    add_file "${host}/skills/john/scripts/${helper}" "${skills}/john/scripts/${helper}"
+  done
 done
 
 # Decide state migration before any writes. Never merge two historical states.
