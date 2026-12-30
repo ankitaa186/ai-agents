@@ -18,10 +18,16 @@ def snapshot(root):
         fields = ("id", "time", "kind", "story", "channel", "actor", "to", "text", "thread", "parent")
         messages = [{key: e[key] for key in fields if key in e} for e in feed]
         fields = ("task", "story", "state", "owner", "text", "evidence", "acceptance",
-                  "provider", "waiting_for", "updated")
+                  "provider", "waiting_for", "updated", "ready", "reason", "legacy_hold")
         tasks = [{key: task[key] for key in fields if key in task}
                  for task in team.board(events).values()]
-        return dict(project=root.name, latest=len(events), visibility=mode, messages=messages, tasks=tasks)
+        # Shared knowledge only. Role notes and retry keys stay out of the browser.
+        fields = ("id", "name", "kind", "text", "why", "alternative", "dissent", "story",
+                  "source", "revisit", "review_on", "status", "flags", "updated", "time", "actor")
+        knowledge = [{key: record[key] for key in fields}
+                     for record in team.knowledge.recall(events) if record["scope"] == "team"]
+        return dict(project=root.name, latest=len(events), visibility=mode, messages=messages,
+                    tasks=tasks, knowledge=knowledge, coordinator=team.runner_status(root, events))
 
     return team.with_room(root, True, read)
 

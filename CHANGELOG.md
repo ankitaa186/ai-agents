@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Add an optional local coordinator with plan previews, bounded parallel
+  provider calls, direct question routing, isolated edit proposals, manual
+  acceptance gates, a background mode and restart reconciliation. Show
+  reservations, worker activity and failures in the team dashboard.
+
+- Add a restart brief, versioned decisions, role lessons, mistakes and owner
+  preferences. Surface dissent, review dates and challenges in the team room.
+- Enforce blocked, deferred, awaiting-owner and cancelled assignment states.
+  Honor explicit owner deferrals in prior release events without rewriting them.
+
 - Add a read-only localhost dashboard for conversations, activity and task
   evidence. Filter by story, thread or channel and retain saved feed visibility.
 

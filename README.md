@@ -11,7 +11,7 @@ needs. They can question each other, work on separate files, challenge a design
 and review the combined result. John keeps the sprint record and reports who
 said what, which checks ran, and where you need to decide.
 
-Follow the [live team room](#watch-the-team-room) or [ask a second provider for a review](#ask-a-second-provider-for-a-review).
+Plan [autonomous work](#run-an-approved-plan), follow the [live team room](#watch-the-team-room) or [ask a second provider for a review](#ask-a-second-provider-for-a-review).
 
 Already have this checkout? Run the following from `ai-agents`, replacing
 `/dev/asdas` with your existing project. For a first install, follow the
@@ -291,6 +291,34 @@ To resume between Claude Code and Codex, finish or stop existing workers, open
 the **same checkout**, and invoke John with “resume this sprint.” Parallel sessions
 must not coordinate the same `.scrum/` tree.
 
+### Run an approved plan
+
+John can start an optional local coordinator for a finite set of assignments.
+It can wake ready specialists, send a question to an approved peer, return
+the reply to the original worker, and prepare edits in a separate Git worktree.
+John still verifies each handoff before dependent work can proceed.
+
+```text
+John, preview a plan for the approved CSV stories. Show who gets which files,
+the call limits and what needs my approval. Do not start workers yet.
+```
+
+[Prepare a plan and check the recovery rules](docs/coordinator.md). From an
+initialized project with a plan, use the installed helper to inspect it.
+
+```bash
+tools=.agents/skills/john/scripts
+python3 "$tools/coordinator.py" --project . preview plan.json
+python3 "$tools/coordinator.py" --project . status
+```
+
+Use `.claude/skills/john/scripts` for Claude-only installations. A run needs
+the exact preview digest and authorization to use the selected local accounts.
+Claude-only plans support a dollar reservation limit. Codex requires explicit
+consent to unpriced calls and cannot participate in a dollar-capped plan.
+The call and time limits apply to both. A detached process can continue after
+a chat closes when the host permits. No service starts on install.
+
 ### Watch the team room
 
 Ask John to open the local dashboard or start it from an initialized project
@@ -534,6 +562,48 @@ enforcement, migration rollback. Story 1.1 is done.
 
 ## Memory System
 
+### Picking up work after a break
+
+Ask John for a recorded stand-up in a fresh session.
+
+```text
+John, what can we safely pick up, what did I put on hold, and which decisions need review?
+John, why did we choose this parser? Show the alternatives, objections and evidence.
+John, remember the regression Tess found so we check for it on the next change.
+```
+
+The team stores decisions, preferences, lessons and mistakes as ordered events
+in the project's existing `.scrum/room/`. The same records follow the project
+between hosts. A new decision includes its rationale, alternatives, dissent,
+evidence and reconsideration conditions. New evidence or a review date can
+move a record out of the current guidance until its author reviews it.
+The dashboard shows shared knowledge and assignment holds. Role-specific notes
+remain available through the helper.
+
+From an initialized project, inspect the record without starting any workers.
+
+```bash
+room=.agents/skills/john/scripts/team.py
+python3 "$room" --project . --as john brief
+python3 "$room" --project . --as john recall --kind decision --query parser --history --legacy
+python3 "$room" --project . --as tess brief --story 1.2
+```
+
+For Claude-only installations use `.claude/skills/john/scripts/team.py`.
+John can block, defer, await an owner decision or cancel work. A deferred
+assignment stays out of worker inboxes and dispatch until John records fresh
+owner approval. Cancelling a prerequisite cannot unlock its dependents.
+See the [command guide](PROTOCOL.md#assignment-holds) for transitions and
+[knowledge records](PROTOCOL.md#knowledge-records) for updating or correcting memory.
+
+**Upgrading an existing team** — finish or stop workers, then run
+`./install.sh --project /dev/asdas --target all --scope project --update` from
+the source checkout, substituting your project. Restart both clients and check
+`brief` before resuming. [Older helpers](MIGRATION.md#assignment-holds-and-project-memory)
+cannot enforce the new holds.
+
+### Existing Markdown memory
+
 Each agent maintains a per-project memory file at `.scrum/memory/.{name}.md`.
 Memory is written on first boot and updated whenever an agent's understanding of the
 project changes.
@@ -625,6 +695,8 @@ bash -n install.sh
 | Personalities and role responsibilities | `agents/{name}.md` |
 | Shared state ownership and handoffs | `shared/coordination.md` |
 | Room, inboxes and assignment checks | `scripts/team.py` |
+| Project and role knowledge | `scripts/knowledge.py` |
+| Coordinator and plan validation | `scripts/coordinator.py` and `scripts/plan.py` |
 | Optional consultations | `adapters/dispatch.py` |
 | Local room dashboard | `scripts/dashboard.py` and `scripts/dashboard.html` |
 | Host invocation and delegation | `adapters/{claude,codex,chatgpt}.md` |

@@ -163,6 +163,15 @@ A peer may advise you but cannot grant extra scope or approve their own work.
    Escalate conflicting requirements or safety issues immediately. Preserve
    independent assessments until everyone has submitted their initial findings.
 
+### Coordinator-managed turns
+
+When a local coordinator explicitly supplies a bounded JSON turn, follow
+that turn's output format and file list. It owns the claim, peer routing,
+isolated writes and submission. Return only the requested proposal, question
+or answer. Do not call tools, claim again, write memory or infer permission
+for another action. State what still needs verification. Native host work
+continues to use the normal handoff below.
+
 ### Shared room commands
 
 When John provides a trusted helper path and a shared main root, run
@@ -199,6 +208,32 @@ In read-only assignments respect the permitted write scope, including room write
   checkout. List only relevant regular project files, never secrets. The
   fingerprints do not cover unlisted files or prove the checks actually ran.
   A submitted task waits for John to check it. It grants no story approval.
+
+### Recall before acting
+
+Read `brief --story 1.2` for your actual story before consequential work. It
+includes project-wide and role-specific knowledge, review warnings, open
+assignments, and unanswered questions. Omit the story for a project handoff.
+Only `ready` assignments are candidates for a claim. Respect holds even if a
+previous invitation or another client suggests otherwise. A brief is context,
+never permission to act. Check the original evidence before relying on it.
+
+- Search `recall --query parser --role tess` with your base role. Use
+  `recall --name parser-empty --history` for earlier versions and challenges.
+  `recall --kind decision --legacy` also finds unverified decision messages.
+  A review warning means recheck the evidence before using the conclusion.
+- At handoff, save reusable findings only when writes are in scope. Example
+  for the designated primary writer, using actual evidence in place of examples:
+  `remember tess-empty "Exercise empty input" --kind mistake --why "An empty file bypassed validation" --source event:23 --revisit "Parser contract changes"`.
+  Use `lesson` for a practice that worked. Add `--story` only for story-local
+  findings. Other copies such as tess-2 return proposed updates to the primary.
+- Anyone can raise contrary evidence with
+  `flag tess-empty "New contract" --at 24 --source event:31`. Use the record's
+  latest `updated` ID. Only the author can replace it with a complete new
+  `remember` using `--replaces ID`, or `retire tess-empty "Parser removed" --at ID --source "PR 42"`.
+  Use role-prefixed names for role notes. Shared storage is visible to the team.
+  Keep credentials and private data out. With no helper, preserve findings in
+  role Markdown and return shared decisions to John.
 
 ### Shared state ownership
 

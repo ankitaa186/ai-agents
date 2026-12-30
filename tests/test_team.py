@@ -243,3 +243,132 @@ class TeamRoom(unittest.TestCase):
         (self.state / "room").symlink_to(self.base, target_is_directory=True)
         self.call("penny", "send", "team", "hello", fails="symlink")
         self.assertFalse(list(self.base.glob("*.json")))
+
+    def test_owner_hold_and_approval_survive_reinstall(self):
+        self.assign("fix", "dave")
+        self.assign("test", "tess", "--depends", "fix")
+        self.call("dave", "defer", "fix", "Later", "--at", 1, fails="John")
+        deferred = self.call("john", "defer", "fix", "Owner paused", "--at", 1, "--key", "pause")
+        self.install("--update")
+        self.assertEqual(self.call("dave", "inbox", host=1), [])
+        summary = self.call("john", "brief", host=2)
+        self.assertEqual(summary["held"], ["fix"])
+        self.assertEqual(summary["ready"], [])
+        self.assertFalse(summary["tasks"]["test"]["ready"])
+        self.call("dave", "claim", "fix", fails="held")
+        self.call("john", "block", "fix", "Bypass", "--at", deferred["id"], fails="hold")
+        self.call("john", "resume", "fix", "Retry", "--at", deferred["id"], fails="approval")
+        self.call("john", "resume", "fix", "Retry", "--at", 1, "--approval", "old", fails="stale")
+        self.call("john", "resume", "fix", "Requested", "--at", deferred["id"],
+                  "--approval", "owner request 23", host=1)
+        self.assertEqual(self.call("dave", "brief")["ready"], ["fix"])
+        self.assertEqual(self.call("john", "defer", "fix", "Owner paused", "--at", 1, "--key", "pause"),
+                         deferred)
+        self.assertEqual(self.call("dave", "inbox", "--after", deferred["id"])[0]["approval"], "owner request 23")
+        self.call("tess", "claim", "test", fails="dependencies")
+
+    def test_interrupted_claim_and_cancelled_dependency(self):
+        self.assign("fix", "dave")
+        self.assign("review", "remy", "--depends", "fix")
+        claim = self.call("dave", "claim", "fix", "--key", "worker")["id"]
+        self.call("john", "block", "fix", "Wait", "--at", claim, fails="claim")
+        submitted = self.call("dave", "submit", "fix", "local evidence", "--claim", claim)
+        self.call("john", "block", "fix", "Wait", "--at", claim, "--claim", claim, fails="stale")
+        hold = self.call("john", "block", "fix", "Wait", "--at", submitted["id"], "--claim", claim)
+        self.call("john", "accept", "fix", "Old", "--claim", claim, fails="stale")
+        self.call("dave", "claim", "fix", "--key", "worker", fails="expired claim")
+        self.assertNotIn("evidence", self.call("john", "board")["fix"])
+        self.call("john", "resume", "fix", "Resolved", "--at", hold["id"])
+        fresh = self.call("dave", "claim", "fix")["id"]
+        self.call("dave", "submit", "fix", "Stale", "--claim", claim, fails="stale")
+        wait = self.call("john", "await-owner", "fix", "Need approval", "--at", fresh, "--claim", fresh)
+        self.call("john", "resume", "fix", "No approval", "--at", wait["id"], fails="approval")
+        stop = self.call("john", "cancel", "fix", "Abandoned", "--at", wait["id"])
+        self.call("john", "resume", "fix", "Try", "--at", stop["id"], "--approval", "new", fails="closed")
+        self.call("remy", "claim", "review", fails="dependencies")
+        self.assertEqual(list(self.call("john", "board", "--open")), ["review"])
+        self.assertEqual(self.call("john", "brief")["ready"], [])
+
+    def test_legacy_owner_release_is_read_only_and_held(self):
+        self.assign("x", "tess")
+        claim = self.call("tess", "claim", "x")["id"]
+        reason = "Deferred by owner. Experimental patch set aside, do not resume automatically."
+        self.call("john", "release", "x", reason, "--claim", claim, fails="defer")
+        path = self.state / "room/0000000003.json"
+        old = json.dumps(dict(actor="john", action="release", task="x", id=3, claim=claim, text=reason))
+        path.write_text(old)
+        task = self.call("john", "board")["x"]
+        self.assertTrue(task["legacy_hold"])
+        self.assertEqual(task["state"], "deferred")
+        self.call("tess", "claim", "x", fails="held")
+        self.assertFalse(self.call("tess", "inbox"))
+        self.assertEqual(path.read_text(), old)
+
+    def test_decision_challenge_revision_and_retirement(self):
+        self.assertEqual(self.call("john", "recall"), [])
+        self.assertFalse((self.state / "room").exists())
+        self.call("aria", "send", "team", "Keep the cache", "--kind", "decision")
+        args = ["--kind", "decision", "--source", "event:1", "--why", "Cold starts",
+                "--revisit", "When workload changes", "--story", "1.2"]
+        self.call("john", "remember", "cache", "Keep", *args, fails="alternatives")
+        args += ["--alternative", "No cache increased latency", "--dissent", "Tess found stale reads"]
+        saved = self.call("john", "remember", "cache", "Keep", *args, "--key", "keep")
+        self.assertEqual(self.call("john", "remember", "cache", "Keep", *args, "--key", "keep", host=1), saved)
+        self.assertEqual(len(self.call("john", "recall", "--legacy")), 2)
+        self.assertEqual(self.call("tess", "brief", "--story", "1.2")["decision_messages"], [1])
+        self.assertEqual(self.call("john", "recall", "--story", "1.3"), [])
+        self.assertEqual(self.call("aria", "recall", "--query", "STALE")[0]["status"], "current")
+        flag = self.call("tess", "flag", "cache", "Stale reads", "--source", "test_cache", "--at", saved["id"])
+        brief = self.call("john", "brief", host=2)
+        self.assertEqual(brief["knowledge"], [])
+        self.assertEqual(brief["review_needed"][0]["flags"][0]["actor"], "tess")
+        self.call("john", "remember", "cache", "Disable", *args, "--replaces", saved["id"], fails="stale")
+        new = self.call("john", "remember", "cache", "Disable", *args, "--replaces", flag["id"],
+                        "--source", "event:3", host=1)
+        self.assertEqual(self.call("john", "recall", "--name", "cache")[0]["text"], "Disable")
+        self.call("aria", "retire", "cache", "Removed", "--at", new["id"], "--source", "PR 7", fails="author")
+        self.call("john", "retire", "cache", "Removed", "--at", new["id"], "--source", "PR 7")
+        self.install("--update")
+        self.assertEqual(self.call("john", "recall"), [])
+        history = self.call("john", "recall", "--history", "--name", "cache")
+        self.assertEqual([r["status"] for r in history], ["retired", "superseded"])
+        self.assertEqual(history[1]["superseded_by"], new["id"])
+        self.assertEqual(history[0]["retirement"]["source"], ["PR 7"])
+        self.assertEqual(self.status.read_text(), "Existing sprint\n")
+        self.assertFalse((self.state / "bus").exists())
+
+    def test_role_scoping_and_due_reviews(self):
+        args = ["--why", "Empty cases", "--revisit", "Next design", "--source", "test_case"]
+        self.call("remy", "remember", "lint", "Lint", "--kind", "lesson", *args, "--scope", "team", fails="John")
+        self.call("tess-2", "remember", "lint", "Lint", "--kind", "lesson", *args, fails="primary role")
+        self.call("tess", "remember", "lint", "Lint", "--kind", "preference", *args, fails="John")
+        self.call("tess", "remember", "lint", "Lint", "--kind", "lesson", *args, "--source", "event:5", fails="source")
+        self.call("tess", "remember", "lint", "Lint", "--kind", "mistake", *args, "--review-on", "2000-01-01")
+        self.call("john", "remember", "compact", "Small reports", "--kind", "preference", *args,
+                  "--review-on", "2999-01-01")
+        self.call("john", "remember", "standup", "Verify", "--scope", "john", "--kind", "lesson", *args)
+        self.assertEqual(len(self.call("john", "brief")["knowledge"]), 2)
+        self.assertEqual(self.call("aria", "brief")["review_needed"], [])
+        self.assertEqual(self.call("tess-2", "brief", "--story", "1.9")["review_needed"][0]["name"], "lint")
+        self.assertEqual([r["name"] for r in self.call("dave", "recall", "--role", "dave")], ["compact"])
+        self.assertEqual(self.call("john", "recall", "--kind", "mistake")[0]["status"], "review-needed")
+        self.assertFalse(self.call("john", "feed"))
+
+    def test_knowledge_update_race_keeps_one_head(self):
+        args = ["--kind", "lesson", "--why", "Test failed", "--revisit", "Next build",
+                "--source", "test_empty"]
+        initial = self.call("john", "remember", "retry", "once", *args)
+
+        def replace(value):
+            try:
+                return self.call("john", "remember", "retry", value, *args, "--replaces", initial["id"])
+            except AssertionError as error:
+                self.assertIn("stale record", str(error))
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            winners = list(filter(None, pool.map(replace, ("twice", "never"))))
+        self.assertEqual(len(winners), 1)
+        current, = self.call("john", "recall")
+        self.assertEqual(current["text"], winners[0]["text"])
+        self.assertEqual(self.call("john", "recall", "--query", "once"), [])

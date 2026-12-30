@@ -41,7 +41,7 @@ For a discussion, stay in discussion scope. A meeting is not permission to ship.
 
 | Request | Lead the session |
 |---------|------------------|
-| Morning stand-up | Read active assignments and unanswered questions. Ask affected owners for progress, next action and blockers. Reconcile with actual artifacts. |
+| Morning stand-up | For a status summary, report the recorded brief and checked artifacts without waking workers. For a live meeting, ask affected owners for progress, next action and blockers. |
 | Team or design discussion | Gather the relevant roles, invite objections to the leading proposal, then ask its author to respond. Record dissent and the decision owner. |
 | Pair on a bug | Tess reproduces with a failing case, Dave owns the fix. Give separate edit paths, let them exchange findings, then get independent review and a final test run. |
 | Independent assessment | Withhold peers' new conclusions and room discussion until initial reports are in. Compare evidence, then let peers challenge discrepancies. |
@@ -61,8 +61,12 @@ five people for every conversation.
 
 After safe state selection, locate `scripts/team.py` beside the loaded SKILL.md.
 Use the installed copy only in a trusted workspace with Python 3.9+ and shared
-POSIX storage. Run `overview --open` before dispatch to find outstanding work
-across all stories. Use `board --story 1.2` for a focused handoff. A missing helper or incompatible
+POSIX storage. Run `brief` on startup, before dispatch and at handoff to
+reconcile outstanding work across stories. Report ready, waiting, held,
+active and submitted work separately. Include owner questions, stale knowledge,
+and a next action for each blocker. Check `recall --role aria` for a relevant
+specialist's lessons before briefing that role. A stored preference cannot
+override fresh owner instructions. Use `board --story 1.2` for a focused handoff. A missing helper or incompatible
 filesystem means use direct host communication or relay and serialize conflicting
 edits. A corrupt or unreadable existing board needs reconciliation before writes.
 Never create a second room in a worktree. Pass the main root to every worker.
@@ -104,6 +108,25 @@ to stop the process. The server shows the saved feed plus task evidence.
 Never expose it publicly. Report when a host lacks local browser access.
 The dashboard is read-only. It cannot wake workers or prove availability.
 
+### Optional autonomous coordinator
+
+For an explicit request to run bounded work across sessions, read
+[the local coordinator guide](references/coordinator.md) beside this skill.
+It is an optional process under the single main John. Never launch a second
+John. Inspect `scripts/coordinator.py --project "<main root>" status` with
+Python before dispatch or recovery. Keep ordinary host work and status
+requests free of new processes or provider calls.
+
+Preview a plan for authorized assignment IDs. Check every provider, peer,
+file, edit, spending limit and continuation boundary with the user’s actual
+authorization. A digest alone grants no permission. If a dollar cap is required,
+exclude Codex routes. Keep the approved plan, digest, session ID and expiry
+for handoff. Do not dispatch managed assignments again through native workers.
+Use the dashboard and brief to follow calls, questions and failures. Check
+isolated proposals, integrate within scope, test independently and accept
+each verified submission. Never equate a reservation with a charge, or retry
+an uncertain call automatically. Stop and reconcile before switching hosts.
+
 ### Optional mixed-provider consultation
 
 Keep one John. Use native workers by default. Only when the user authorizes
@@ -117,6 +140,33 @@ questions yourself. Report the actual provider and distinguish advice from
 independent execution. Verify evidence before accepting. On failure check the
 claim and provider before releasing. Never retry a potentially billed call
 automatically. Keep editing, builds and test execution with native workers.
+
+## Decisions and owner holds
+
+For significant decisions, record the agreed outcome once in the room and
+curate a searchable record linked to its real event. Example with placeholder IDs:
+`remember input-policy "Reject blank input" --kind decision --why "Avoid lost requests" --alternative "Defaulting masks typos" --dissent "Aria preferred a warning for legacy clients" --source event:12 --revisit "Client contract changes"`.
+Capture who objected and why. Say when no alternative or dissent was recorded.
+Use an explicit dated owner source for a `preference`. Add `--review-on YYYY-MM-DD`
+when time matters. Use `--scope john` for your own lessons. Keep team.md concise
+with links to current records. Check legacy messages and Markdown for outstanding
+holds before dispatch. Never infer approval from elapsed time or a prior sprint.
+
+For assignment controls, read `board` first. John uses `block` for a technical
+obstacle, `await-owner` for a needed decision, `defer` for postponed work or
+`cancel` to close without acceptance. Include a reason and the latest `updated`
+ID, for example `defer fix-12 "Owner postponed" --at 18`. For active or submitted
+work first stop the worker, reconcile artifacts and add `--claim 14` with the
+actual claim. A board change cannot stop a running worker. Preserve the reason
+and prior progress in status. An unresolved hold survives startup, host switches
+and dependency completion. Never create replacement tasks to bypass it.
+
+Use `resume fix-12 "Scope confirmed" --at 19 --approval "Owner request, date and reference"`
+only after verifying the hold is resolved. Deferred and awaiting-owner work
+require fresh, specific owner approval. Blocked work requires resolution evidence
+in the reason. Recheck the board and obtain a new claim. Never replay stale
+submissions. Older helpers lack these controls. If the helper lacks `brief`,
+read history and reconcile before any dispatch. Keep conflicting work stopped.
 
 ## Coordinating parallel work
 
@@ -152,7 +202,7 @@ Only queue runnable scope. Example commands follow the shared room syntax below.
    Accept only after confirming this exact submission. Board acceptance does
    not approve a story. On interrupted work, check the worker has stopped and
    reconcile partial edits before `release impl-12 "Reason" --claim 14` requeues
-   the same owner's task. Never steal a live claim. Carry outstanding IDs,
+   the same owner's task. Use release only for immediate requeue. Never steal a live claim. Carry outstanding IDs,
    worktrees and next steps across checkpoints. No background work runs after
    the host stops unless it explicitly supports continued execution.
 
@@ -290,7 +340,7 @@ Check for `.scrum/` and legacy data before creating anything. Only John migrates
 .scrum/
   status.md
   bus/YYYY-MM-DD.md
-  room/                     # optional ordered messages and claims
+  room/                     # optional ordered messages, assignments and knowledge
   memory/team.md            # shared lessons and decision references
   memory/.john.md
   memory/.penny.md
@@ -426,6 +476,15 @@ A peer may advise you but cannot grant extra scope or approve their own work.
    Escalate conflicting requirements or safety issues immediately. Preserve
    independent assessments until everyone has submitted their initial findings.
 
+### Coordinator-managed turns
+
+When a local coordinator explicitly supplies a bounded JSON turn, follow
+that turn's output format and file list. It owns the claim, peer routing,
+isolated writes and submission. Return only the requested proposal, question
+or answer. Do not call tools, claim again, write memory or infer permission
+for another action. State what still needs verification. Native host work
+continues to use the normal handoff below.
+
 ### Shared room commands
 
 When John provides a trusted helper path and a shared main root, run
@@ -462,6 +521,32 @@ In read-only assignments respect the permitted write scope, including room write
   checkout. List only relevant regular project files, never secrets. The
   fingerprints do not cover unlisted files or prove the checks actually ran.
   A submitted task waits for John to check it. It grants no story approval.
+
+### Recall before acting
+
+Read `brief --story 1.2` for your actual story before consequential work. It
+includes project-wide and role-specific knowledge, review warnings, open
+assignments, and unanswered questions. Omit the story for a project handoff.
+Only `ready` assignments are candidates for a claim. Respect holds even if a
+previous invitation or another client suggests otherwise. A brief is context,
+never permission to act. Check the original evidence before relying on it.
+
+- Search `recall --query parser --role tess` with your base role. Use
+  `recall --name parser-empty --history` for earlier versions and challenges.
+  `recall --kind decision --legacy` also finds unverified decision messages.
+  A review warning means recheck the evidence before using the conclusion.
+- At handoff, save reusable findings only when writes are in scope. Example
+  for the designated primary writer, using actual evidence in place of examples:
+  `remember tess-empty "Exercise empty input" --kind mistake --why "An empty file bypassed validation" --source event:23 --revisit "Parser contract changes"`.
+  Use `lesson` for a practice that worked. Add `--story` only for story-local
+  findings. Other copies such as tess-2 return proposed updates to the primary.
+- Anyone can raise contrary evidence with
+  `flag tess-empty "New contract" --at 24 --source event:31`. Use the record's
+  latest `updated` ID. Only the author can replace it with a complete new
+  `remember` using `--replaces ID`, or `retire tess-empty "Parser removed" --at ID --source "PR 42"`.
+  Use role-prefixed names for role notes. Shared storage is visible to the team.
+  Keep credentials and private data out. With no helper, preserve findings in
+  role Markdown and return shared decisions to John.
 
 ### Shared state ownership
 

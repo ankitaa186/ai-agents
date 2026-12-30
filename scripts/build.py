@@ -60,8 +60,9 @@ def render():
         )
 
     metadata, john = read_role("john")
-    helpers = [ROOT / "scripts/team.py", ROOT / "adapters/dispatch.py",
-               ROOT / "scripts/dashboard.py", ROOT / "scripts/dashboard.html"]
+    helpers = [ROOT / "scripts/team.py", ROOT / "scripts/knowledge.py", ROOT / "adapters/dispatch.py",
+               ROOT / "scripts/dashboard.py", ROOT / "scripts/dashboard.html",
+               ROOT / "scripts/coordinator.py", ROOT / "scripts/plan.py"]
     skill_meta = {key: metadata[key] for key in ("name", "description")}
     for host, base in (("claude", "claude"), ("codex", "codex"),
                        ("chatgpt", "chatgpt/ai-scrum-team")):
@@ -69,6 +70,7 @@ def render():
         files[f"{base}/skills/john/SKILL.md"] = markdown(skill_meta, body)
         for helper in helpers:
             files[f"{base}/skills/john/scripts/{helper.name}"] = helper.read_text()
+        files[f"{base}/skills/john/references/coordinator.md"] = (ROOT / "docs/coordinator.md").read_text()
         if host != "claude":
             for name, (_, role_body) in roles.items():
                 files[f"{base}/skills/john/references/{name}.md"] = role_body

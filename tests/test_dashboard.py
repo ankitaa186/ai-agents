@@ -60,6 +60,25 @@ class DashboardTests(unittest.TestCase):
             self.assertNotIn(value, body)
         self.assertEqual(before, {p: p.read_bytes() for p in self.state.rglob("*.json")})
 
+    def test_dashboard_includes_only_shared_heads_and_task_holds(self):
+        self.event("john", "assign", "check", "tess", "Verify", "--story", "1.1")
+        self.event("john", "await-owner", "check", "Choose scope", "--at", "1")
+        args = ["--kind", "lesson", "--source", "event:1", "--why", "Check", "--revisit", "Release"]
+        self.event("tess", "remember", "own", "role-only", *args)
+        self.event("john", "remember", "shared", "obsolete", *args)
+        self.event("john", "remember", "shared", "confirmed", *args, "--replaces", "4", "--key", "retry-only")
+        self.event("aria", "flag", "shared", "contrary evidence", "--source", "test", "--at", "5")
+        body = self.get()[1]
+        for value in (b"role-only", b"obsolete", b"retry-only"):
+            self.assertNotIn(value, body)
+        view = json.loads(body)
+        self.assertEqual(view["tasks"][0]["state"], "awaiting-owner")
+        self.assertEqual(view["tasks"][0]["reason"], "Choose scope")
+        self.assertFalse(view["tasks"][0]["ready"])
+        record, = view["knowledge"]
+        self.assertEqual(record["status"], "review-needed")
+        self.assertEqual(record["flags"][0]["actor"], "aria")
+
     def test_private_routes_and_broken_log(self):
         self.assertEqual(self.get("/private/")[1], b"page")
         for path in ["/", "/room", "/private/../status.md", "/private/room/"]:
@@ -78,9 +97,10 @@ class DashboardTests(unittest.TestCase):
         paths = [self.root / ".agents", self.root / ".claude", ROOT / "generated/chatgpt/ai-scrum-team"]
         for base in paths:
             scripts = base / "skills/john/scripts"
-            for name in ["dashboard.html", "dashboard.py", "dispatch.py", "team.py"]:
+            self.assertTrue((scripts.parent / "references/coordinator.md").is_file())
+            for name in ["dashboard.html", "dashboard.py", "dispatch.py", "team.py", "knowledge.py", "coordinator.py", "plan.py"]:
                 self.assertTrue((scripts / name).is_file())
-            for entrypoint in ["dashboard.py", "dispatch.py"]:
+            for entrypoint in ["dashboard.py", "dispatch.py", "coordinator.py"]:
                 subprocess.run([sys.executable, str(scripts / entrypoint), "--help"],
                                check=True, stdout=subprocess.DEVNULL)
         subprocess.run(command + ["--target", "claude", "--uninstall", "--yes"],

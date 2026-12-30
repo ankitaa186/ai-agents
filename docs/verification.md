@@ -27,6 +27,33 @@ ChatGPT package copy. They cover concurrent claims and messages, retry keys,
 unanswered questions, queued work, stale claims, project moves, real Git
 worktrees, history integrity and reinstall. They do not exercise model routing.
 
+## Project memory and hold recovery
+
+Use a fresh disposable project with both hosts installed and an initialized
+room. See [the transition guide](../PROTOCOL.md#assignment-holds) for syntax.
+
+1. Queue implementation followed by dependent testing. Defer the implementation.
+   Restart in the other host. Verify the brief lists the hold and no ready work.
+   Check the owner inbox, claim rejection and consultation preview rejection.
+   Repeat from an older release event containing “Deferred by owner”. Reading
+   the old room must leave its event bytes unchanged.
+2. Try a stale resume, a missing approval and a hold against the wrong claim.
+   Each should fail. On a separate synthetic task record approval, resume and
+   confirm a fresh claim is required. Cancel a prerequisite and verify that
+   the dependent never becomes ready.
+3. Record a decision with evidence, an alternative and an attributed objection.
+   Challenge it from another role. Confirm it leaves current guidance, appears
+   under review and survives reinstall. Replace it using the latest version ID.
+   Verify the old reasoning is available only in history. Retire the new record
+   and verify no old conclusion resurfaces.
+4. Give a role a lesson and a time-limited reminder. Confirm role-specific and
+   project-wide lookup, review warnings on the UTC date, and exclusion of
+   role-only notes from the dashboard. Verify shared entries, hold reasons
+   and dependency states at mobile and desktop widths.
+5. Ask for a read-only stand-up on a fresh session with a pending question.
+   Check that the answer distinguishes recorded facts, decisions needing
+   review, held work and what can actually be claimed. No worker should start.
+
 ## Live pairing exercise
 
 In a disposable project with an approved small bug, record the host and how
@@ -141,6 +168,25 @@ project that has an initialized room. Open its private URL locally.
    reconnect. Verify the last snapshot is labeled and live updates resume.
 4. Stop the server. Confirm browsing alone never rewrites state. The automatic
    tests use an in-memory HTTP handler and do not launch a browser.
+
+## Autonomous coordinator
+
+The coordinator suite uses disposable projects, real subprocesses and Git
+worktrees with offline CLI doubles. It checks parallel turns, peer round trips,
+budget exhaustion, changed approvals, holds, expiry, session exclusion,
+interrupted calls, cross-host restart and acceptance of integrated edits.
+To run just these checks, use
+`python3 -m unittest discover -s tests -p test_coordinator.py -v`.
+
+For separately authorized live acceptance, use the [plan guide](coordinator.md)
+in a trusted scratch project with non-sensitive inputs. Compare each provider's
+actual account usage with the reservation ledger. Confirm that a peer sees
+only its question and that the first worker uses the reply. Check the proposed
+file in the detached checkout before integration. Reject premature acceptance.
+Watch the dependent review start only after acceptance. Close the launching
+session under a host that permits detached processes and verify the same
+session number and unchanged call count on reconnect. Stop before any retry.
+Keep intentionally destructive crash tests on offline doubles only.
 
 ## Mixed-provider checkpoint
 

@@ -1,5 +1,29 @@
 # Migrating to the Renamed Agents
 
+## Coordinator upgrades
+
+Check coordinator status and stop any running session before replacing its
+helpers. Reconcile calls, open claims and retained worktrees first. Update
+both installations together. Updated roles can change approval fingerprints,
+so review the plan again instead of reusing an incompatible approval. Old
+rooms need no conversion. No coordinator starts automatically.
+
+## Assignment holds and project memory
+
+Stop outstanding workers and update all helpers that can write to the same
+room. Run `./install.sh --project /dev/asdas --target all --scope project --update`
+with your project path. Use the refreshed package for other clients too.
+`--reuse` can retain an old helper that interprets held work as queued. Do not
+mix old and new writers or roll back a room with new holds to an older helper.
+
+Run `brief` and compare it with the owner's latest instructions and the existing
+status and bus. A legacy release beginning with “Deferred by owner” or containing
+“do not resume automatically” becomes a deferred assignment on read. Its original
+event stays intact. Other free-form instructions need manual review. Use
+`defer` or `await-owner` before dispatch if necessary. Use `recall --legacy`
+to inspect prior decisions. Existing Markdown stays in place and is never
+automatically treated as verified guidance.
+
 ## Multi-host packages (unreleased)
 
 Follow the [installation guide](README.md#installation) for a new setup. The

@@ -44,8 +44,16 @@ article>div{min-width:0;flex:1}
 time{font-weight:400;color:var(--muted);margin-left:auto}
 .tag{border-radius:5px;padding:2px 7px;color:#345951;background:#ecf2f0}
 .result,.decision,.accepted{color:#146045;background:#dbf5e7}
-.question,.submitted{color:#754b0b;background:#fff0cd}
-.block,.challenge{color:#983431;background:#ffdfd9}
+.question,.submitted,.awaiting-owner{color:#754b0b;background:#fff0cd}
+.block,.challenge,.blocked,.review-needed{color:#983431;background:#ffdfd9}
+.deferred{color:#653583;background:#f1e4fa}
+#memory,#coordinator{margin-bottom:20px}
+#coordinator{padding:16px 22px;overflow-wrap:anywhere}
+#coordinator .meta{margin-top:5px}
+#coordinator .line{flex-wrap:wrap}
+#memory summary{padding:15px 22px}
+#memory summary b{font-size:16px}
+#memory .detail{max-width:900px}
 .active{color:#224f93;background:#e1ebff}
 p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.58;margin-top:7px}
 .meta,.thread{font:12px/1.6 var(--mono);color:var(--muted)}
@@ -79,6 +87,10 @@ footer{margin:20px 0;color:var(--muted);font-size:13px}
 <select id="channel" aria-label="Filter conversations by channel"><option value="">All channels</option></select>
 </div></div>
 <div id="team" aria-label="Assignments by role"></div>
+<section id="coordinator" hidden aria-label="Coordinator status"></section>
+<section id="memory" hidden>
+<div class="row"><h2>Team knowledge</h2><span class="count" id="memory-count"></span></div>
+<div id="records"></div></section>
 <div class="columns">
 <section id="conversation"><div class="row"><div class="line"><h2>Conversations</h2><span class="count" id="total">0</span></div>
 <a class="jump" href="#assignments">Assignments ↓</a><button hidden id="thread"></button></div><div id="feed"></div></section>
@@ -91,7 +103,8 @@ footer{margin:20px 0;color:var(--muted);font-size:13px}
 'use strict'
 const byId = id => document.getElementById(id)
 const roles = ['john','penny','aria','dave','remy','tess']
-const states = {active:'In progress',submitted:'In review',queued:'Queued',accepted:'Accepted'}
+const states = {active:'In progress',submitted:'In review','awaiting-owner':'Awaiting owner',blocked:'Blocked',queued:'Queued',
+                deferred:'Deferred',accepted:'Accepted',cancelled:'Cancelled'}
 const story = byId('story'), channel = byId('channel'), thread = byId('thread')
 const connection = byId('connection')
 let room, focusThread = null
@@ -133,10 +146,13 @@ function assignment(t,open) {
   const card=node('details'), summary=node('summary')
   card.dataset.task=t.task
   card.open=open.has(t.task)
-  summary.append(node('span',states[t.state],'tag '+t.state),node('b',t.task),
+  const label=t.state==='queued' && t.waiting_for.length ? 'Waiting' : states[t.state]
+  summary.append(node('span',label,'tag '+t.state),node('b',t.task),
     node('small',title(t.owner)+(t.provider?' · '+title(t.provider):'')+' · Story '+t.story))
   const detail=node('div',null,'detail')
   detail.append(node('p',t.text))
+  if(t.reason) detail.append(node('p',t.reason))
+  if(t.legacy_hold) detail.append(node('small','Owner hold inferred from a previous release'))
   if(t.waiting_for.length) detail.append(node('p','Waiting for '+t.waiting_for.join(', ')))
   for(const [label,value] of [['Evidence',t.evidence],['Acceptance',t.acceptance]]) {
     if(value) detail.append(node('div',label,'label'),node('p',value))
@@ -144,9 +160,51 @@ function assignment(t,open) {
   card.append(summary,detail)
   return card
 }
+function knowledgeCard(r,open) {
+  const card=node('details'), summary=node('summary'), body=node('div',null,'detail')
+  card.dataset.record=r.name
+  card.open=open.has(r.name)
+  const due=r.status==='review-needed'
+  summary.append(node('span',due?'Review needed':'Current','tag '+r.status),node('b',r.text),
+    node('small',title(r.kind)+' · '+r.name+' · #'+r.id+(r.story?' · Story '+r.story:' · Project')))
+  const fields=[['Rationale',r.why],['Alternatives',r.alternative.join('\n')],['Dissent',r.dissent.join('\n')],
+    ['Evidence',r.source.join('\n')],['Revisit when',r.revisit],['Review date',r.review_on],
+    ['Flagged by',r.flags.map(f=>title(f.actor)+' · '+f.text+' ('+f.source.join(', ')+')').join('\n')]]
+  for(const [label,value] of fields) {
+    if(value) body.append(node('div',label,'label'),node('p',value))
+  }
+  card.append(summary,body)
+  return card
+}
+function coordinatorStatus(status) {
+  const box=byId('coordinator')
+  box.hidden=!status?.session
+  if(box.hidden) return
+  const top=node('div',null,'line')
+  const alert=status.failures.length || status.uncertain.length || status.state==='stalled'
+  top.append(node('strong','Coordinator · '+status.name),
+    node('span',status.state,'tag '+(alert?'blocked':status.running?'active':'queued')),
+    node('span',status.calls+' / '+status.max_calls+' calls','count'))
+  const cap=status.budget_cents?' / $'+(status.budget_cents/100).toFixed(2):''
+  const cost='$'+(status.reserved_cents/100).toFixed(2)+cap+' reserved for Claude'
+  box.replaceChildren(top,node('div',cost+' · '+status.unpriced_calls+' unpriced Codex calls · Session #'+status.session,'meta'))
+  for(const call of status.in_flight)
+    box.append(node('p',title(call.worker)+' · '+call.via+' · '+call.job+' · Call #'+call.ticket+' in progress'))
+  for(const call of status.uncertain)
+    box.append(node('p','Check provider before retrying '+call.job+' · Unconfirmed call #'+call.ticket))
+  for(const item of status.failures)
+    box.append(node('p',item.job+' · '+item.reason))
+}
 function render() {
   if (!room) return
+  coordinatorStatus(room.coordinator)
   const matches = e => !story.value || e.story===story.value
+  const records=room.knowledge.filter(r=>!r.story||matches(r))
+  const due=records.filter(r=>r.status==='review-needed').length
+  const opened=new Set(Array.from(document.querySelectorAll('#records details[open]'),d=>d.dataset.record))
+  byId('memory').hidden=!records.length
+  byId('memory-count').textContent=(records.length-due)+' current · '+due+' for review'
+  byId('records').replaceChildren(...records.map(r=>knowledgeCard(r,opened)))
   const tasks=room.tasks.filter(matches)
   const messages=room.messages.filter(m=>matches(m)&&(!channel.value||m.channel===channel.value)&&
     (!focusThread||m.thread===focusThread)).reverse()
@@ -156,7 +214,7 @@ function render() {
   byId('team').replaceChildren(...roles.map(role=>{
     const who=node('div',null,'person'), text=node('div')
     const own=tasks.filter(t=>t.owner.split('-')[0]===role)
-    const open=own.filter(t=>t.state!=='accepted').length
+    const open=own.filter(t=>!['accepted','cancelled'].includes(t.state)).length
     const count=room.messages.filter(m=>matches(m)&&m.actor.split('-')[0]===role).length
     text.append(node('strong',title(role)),node('small',open?open+' open':count+' sent'))
     who.append(avatar(role),text)
@@ -168,9 +226,11 @@ function render() {
   byId('feed').replaceChildren(...messages.map(message))
   if (!messages.length) byId('feed').append(node('div','No messages in this view.','empty'))
   const accepted=tasks.filter(t=>t.state==='accepted').length
-  byId('score').textContent=accepted+' / '+tasks.length+' accepted'
-  byId('bar').style.width=(tasks.length ? 100*accepted/tasks.length : 0)+'%'
-  const open=new Set(Array.from(document.querySelectorAll('details[open]'),d=>d.dataset.task))
+  const cancelled=tasks.filter(t=>t.state==='cancelled').length
+  const eligible=tasks.length-cancelled
+  byId('score').textContent=accepted+' / '+eligible+' accepted'+(cancelled?' · '+cancelled+' cancelled':'')
+  byId('bar').style.width=(eligible ? 100*accepted/eligible : 0)+'%'
+  const open=new Set(Array.from(document.querySelectorAll('#board details[open]'),d=>d.dataset.task))
   const order=Object.keys(states)
   tasks.sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||b.updated-a.updated)
   byId('board').replaceChildren(...tasks.map(t=>assignment(t,open)))
@@ -178,9 +238,11 @@ function render() {
 }
 story.onchange=channel.onchange=thread.onclick=()=>{focusThread=null;render()}
 function update(next) {
-  if(room && !connection.hasAttribute('data-error') && next.latest===room.latest && next.visibility===room.visibility) return
+  if(room && !connection.hasAttribute('data-error') && next.latest===room.latest && next.visibility===room.visibility &&
+      next.coordinator?.state===room.coordinator?.state &&
+      next.knowledge.every((r,i)=>room.knowledge[i]?.status===r.status)) return
   room=next
-  options(story,room.messages.concat(room.tasks).map(e=>e.story))
+  options(story,room.messages.concat(room.tasks,room.knowledge).map(e=>e.story))
   options(channel,room.messages.map(e=>e.channel))
   render()
 }

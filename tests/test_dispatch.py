@@ -113,6 +113,15 @@ class Consultations(unittest.TestCase):
             self.team("release", "review", "checked", "--claim", str(task["claim"]))
         self.assertEqual(len((self.base / "calls").read_text().splitlines()), 5)
 
+    def test_held_work_never_invokes_a_provider(self):
+        task = self.team("board")["review"]
+        self.team("defer", "review", "Owner paused", "--at", str(task["updated"]))
+        for index in range(len(self.skills)):
+            self.dispatch("--run", via="claude", host=index, error="not ready")
+            self.dispatch(host=index, error="not ready")
+        self.assertFalse((self.base / "calls").exists())
+        self.assertEqual(self.team("board")["review"]["state"], "deferred")
+
     def test_preflight_guardrails(self):
         self.team("assign", "self", "john", "Plan", "--story", "4")
         self.team("assign", "edit", "dave", "Build", "--story", "4", "--files", "parser.py")

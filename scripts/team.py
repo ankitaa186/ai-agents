@@ -11,11 +11,18 @@ import subprocess
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True  # Keep installed and generated packages immutable.
+import knowledge
+
 ROLES = ("john", "penny", "aria", "dave", "remy", "tess")
 CHANNELS = ("general", "architecture", "development", "reviews", "testing")
 KINDS = ("note", "question", "answer", "challenge", "decision", "meeting", "block", "result")
 MODES = ("quiet", "collaborative", "team-room")
-READS = ("overview", "inbox", "feed", "board", "history")
+VIEWS = ("overview", "inbox", "feed", "board", "history", "brief")
+READS = (*VIEWS, "recall")
+HOLDS = {"block": "blocked", "defer": "deferred", "await-owner": "awaiting-owner"}
+CONTROLS = (*HOLDS, "cancel", "resume")
+CLOSED = ("accepted", "cancelled")
 
 
 def identifier(value):
@@ -39,16 +46,17 @@ def command_line(argv=None):
     parser.add_argument("--project", required=True, type=Path, help="John's main project root")
     parser.add_argument("--as", dest="actor", required=True, type=person, help="assigned participant ID")
     subs = parser.add_subparsers(dest="action", required=True)
-    for action in READS:
+    knowledge.configure(subs, ROLES, identifier)
+    for action in VIEWS:
         cmd = subs.add_parser(action)
         cmd.add_argument("--story", type=identifier)
         if action in ("overview", "board"):
-            cmd.add_argument("--open", action="store_true", help="omit accepted assignments")
+            cmd.add_argument("--open", action="store_true", help="omit accepted and cancelled assignments")
         if action in ("history", "feed", "inbox"):
             cmd.add_argument("--after", type=int, default=0)
             cmd.add_argument("--channel", choices=CHANNELS)
             cmd.add_argument("--thread", type=int)
-    for action in ("send", "reply", "assign", "claim", "submit", "accept", "release", "visibility"):
+    for action in ("send", "reply", "assign", "claim", "submit", "accept", "release", "visibility", *CONTROLS):
         cmd = subs.add_parser(action)
         cmd.add_argument("--key", type=identifier, help="stable retry ID, unique per sender")
         if action == "visibility":
@@ -68,6 +76,12 @@ def command_line(argv=None):
                 cmd.add_argument("--story", type=identifier, required=True)
                 cmd.add_argument("--depends", nargs="+", type=identifier, default=[])
                 cmd.add_argument("--files", nargs="+", default=[], help="exclusive paths, omit for read-only")
+            elif action in CONTROLS:
+                cmd.add_argument("--at", required=True, type=int, help="current board updated ID")
+                if action == "resume":
+                    cmd.add_argument("--approval", type=knowledge.nonempty, help="owner approval reference")
+                else:
+                    cmd.add_argument("--claim", type=int, help="required after stopping an outstanding claim")
             elif action == "claim":
                 cmd.add_argument("--worktree", help="existing, separate Git worktree for these edits")
             else:
@@ -145,6 +159,15 @@ def fingerprints(root, names):
     return result
 
 
+def legacy_deferral(text):
+    # Older hosts had only release. Preserve explicit stop markers without rewriting history.
+    return bool(re.search(r"^deferred by owner\b|\bdo not resume automatically\b", text.strip(), re.I))
+
+
+def ready(task):
+    return task["state"] == "queued" and not task["waiting_for"]
+
+
 def board(events):
     tasks = {}
     for event in events:
@@ -157,10 +180,20 @@ def board(events):
         elif action == "claim":
             tasks[name].update(state="active", claim=event["id"], workspace=event["workspace"],
                                project=event.get("project"), provider=event.get("provider"))
-        elif action == "release":
-            tasks[name].update(state="queued", reason=event["text"])
+        elif action in (*CONTROLS, "release"):
+            task = tasks[name]
+            state = HOLDS.get(action, "cancelled" if action == "cancel" else "queued")
+            if action == "release" and legacy_deferral(event["text"]):
+                state = "deferred"
+                task["legacy_hold"] = True
+            else:
+                task.pop("legacy_hold", None)
+            task.update(state=state, reason=event["text"])
             for field in ("workspace", "claim", "evidence", "project", "sha256", "provider"):
-                tasks[name].pop(field, None)
+                task.pop(field, None)
+            if action == "resume":
+                task["resumed_by"] = event["id"]
+                task["approval"] = event.get("approval")
         elif action == "submit":
             tasks[name].update(state="submitted", evidence=event["text"])
             if "sha256" in event:
@@ -170,6 +203,7 @@ def board(events):
         tasks[name]["updated"] = event["id"]
     for task in tasks.values():
         task["waiting_for"] = [d for d in task["depends"] if tasks[d]["state"] != "accepted"]
+        task["ready"] = ready(task)
         if task["state"] == "queued":
             # An old invitation becomes relevant again on release or prerequisite acceptance.
             for dependency in task["depends"]:
@@ -186,9 +220,23 @@ def task_change(event, tasks, root):
         return
     require(name in tasks, "unknown assignment")
     task = tasks[name]
+    if action in CONTROLS:
+        require(event["at"] == task["updated"], "stale task version, refresh board")
+        state = task["state"]
+        require(state not in CLOSED, "closed assignment")
+        if action == "resume":
+            require(state in HOLDS.values(), "only held work can resume")
+            if state in ("deferred", "awaiting-owner"):
+                require(event["approval"], "record fresh owner approval before resuming")
+        else:
+            require(event.get("claim") == task.get("claim"), "stale or missing claim")
+            if state in HOLDS.values():
+                require(action == "cancel" or (state == "blocked" and action in ("defer", "await-owner")),
+                        "cannot change this hold without resuming it")
+        return
     if action == "claim":
         require(actor == task["owner"], "different assignment owner")
-        require(task["state"] == "queued" and not task["waiting_for"], "busy, finished or waiting for dependencies")
+        require(ready(task), "held, busy, finished or waiting for dependencies")
         workspace = separate_worktree(root, event["worktree"]) if event["worktree"] else root
         event["workspace"] = str(workspace)
         event["project"] = str(root)
@@ -229,7 +277,51 @@ def task_change(event, tasks, root):
             changed = [name for name, digest in actual.items() if task["sha256"][name] != digest]
             require(not changed, "submitted files differ in main checkout: " + ", ".join(changed))
     elif action == "release":
+        require(not legacy_deferral(event["text"]), "use defer for owner holds")
         require(task["state"] in ("active", "submitted"), "claim is no longer outstanding")
+
+
+def runner_status(root, events):
+    """Inspect the local supervisor lock and its reservations without contacting a provider."""
+    start = next((e for e in reversed(events) if e["action"] == "runner-start"), None)
+    if not start:
+        return {"running": False}
+    fd = os.open(root / ".scrum", os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            running = False
+        except BlockingIOError:
+            running = True
+    finally:
+        os.close(fd)
+    grant = events[start["grant"] - 1]
+    config = grant["manifest"]["config"]
+    calls = [e for e in events if e["action"] == "runner-call" and e["grant"] == grant["id"]]
+    failures = [dict(job=e["job"], reason=e["reason"], event=e["id"]) for e in events
+                if e["action"] == "runner-error" and e["grant"] == grant["id"]]
+    resolved = {e["ticket"] for e in events if "ticket" in e}
+    pending = [dict(job=e["job"], worker=e["worker"], via=e["via"], claim=e["claim"],
+                    ticket=e["id"], started=e["time"], timeout=e["timeout"]) for e in calls
+               if e["id"] not in resolved]
+    state = "running" if running else "interrupted"
+    if running and not pending and start["watch"]:
+        state = "watching"
+    if running and any((datetime.now(timezone.utc) - datetime.fromisoformat(c["started"])).total_seconds()
+                       > c["timeout"] + 5 for c in pending):
+        state = "stalled"
+    for e in events[start["id"]:]:
+        if e["action"] == "runner-stop":
+            state = "stopping" if running else "interrupted"
+        if e["action"] == "runner-end":
+            state = e["reason"]
+            running = False
+    return dict(running=running, state=state, session=start["id"], name=start["name"],
+                calls=len(calls), max_calls=config["max_calls"], expires=grant["expires"],
+                concurrency=config["concurrency"], budget_cents=config.get("budget_cents"),
+                reserved_cents=sum(e["cents"] or 0 for e in calls),
+                unpriced_calls=sum(e["cents"] is None for e in calls), failures=failures,
+                in_flight=pending if running else [], uncertain=[] if running else pending)
 
 
 def visibility(events):
@@ -246,6 +338,9 @@ def visible_messages(messages, mode):
 
 
 def run(args, root, events, room):
+    if args.action == "recall":
+        return knowledge.recall(events, story=args.story, role=args.role, kind=args.kind, name=args.name,
+                                query=args.query, history=args.history, legacy=args.legacy)
     tasks = board(events)
     messages = [e for e in events if e["action"] in ("send", "reply")]
     mode = visibility(events)
@@ -253,14 +348,29 @@ def run(args, root, events, room):
     if args.action in READS and args.story is not None:
         tasks = {k: t for k, t in tasks.items() if t["story"] == args.story}
         messages = [e for e in messages if e["story"] == args.story]
-    if args.action in ("overview", "board") and args.open:
-        tasks = {k: t for k, t in tasks.items() if t["state"] != "accepted"}
+    if args.action == "brief" or (args.action in ("overview", "board") and args.open):
+        tasks = {k: t for k, t in tasks.items() if t["state"] not in CLOSED}
     if args.action == "board":
         return tasks
-    if args.action == "overview":
+    if args.action in ("overview", "brief"):
         answered = {e["parent"] for e in messages if e["kind"] == "answer"}
-        return {"visibility": mode, "latest": len(events), "tasks": tasks,
-                "pending": [e for e in messages if e["kind"] == "question" and e["id"] not in answered]}
+        pending = [e for e in messages if e["kind"] == "question" and e["id"] not in answered]
+        result = {"visibility": mode, "latest": len(events), "tasks": tasks, "pending": pending}
+        if args.action == "brief":
+            role = args.actor.split("-")[0]
+            if role != "john":
+                tasks = {k: t for k, t in tasks.items() if t["owner"] == args.actor}
+                result["pending"] = [e for e in pending if args.actor in (e["actor"], e["to"], *e["cc"])]
+            if role == "john":
+                result["coordinator"] = runner_status(root, events)
+            result["tasks"] = tasks
+            result["ready"] = [k for k, t in tasks.items() if ready(t)]
+            result["held"] = [k for k, t in tasks.items() if t["state"] in HOLDS.values()]
+            entries = knowledge.recall(events, story=args.story, role=role, legacy=True)
+            result["knowledge"] = [r for r in entries if r["status"] == "current"]
+            result["review_needed"] = [r for r in entries if r["status"] == "review-needed"]
+            result["decision_messages"] = [r["id"] for r in entries if r["status"] == "unverified"]
+        return result
     if args.action in ("inbox", "feed", "history"):
         selected = [e for e in messages if e["id"] > args.after
                     and (args.channel is None or e["channel"] == args.channel)
@@ -275,6 +385,8 @@ def run(args, root, events, room):
         return visible_messages(selected, mode) if args.action == "feed" else selected
 
     request = {k: v for k, v in vars(args).items() if k != "project"}
+    if args.action == "remember" and not args.scope:
+        request["scope"] = "team" if args.actor == "john" else args.actor.split("-")[0]
     if args.action == "assign":
         request["files"] = [project_path(root, path) for path in args.files]
     if args.key:
@@ -288,10 +400,12 @@ def run(args, root, events, room):
                 return previous
     if "text" in request:
         require(request["text"].strip(), "provide a nonempty message or evidence")
-    if args.action in ("assign", "accept", "release", "visibility"):
+    if args.action in ("assign", "accept", "release", "visibility", *CONTROLS):
         require(args.actor == "john", "John coordinates assignments and visibility")
     event = dict(request, id=len(events) + 1, time=datetime.now(timezone.utc).isoformat())
-    if args.action == "send":
+    if args.action in knowledge.WRITES:
+        knowledge.validate(event, events)
+    elif args.action == "send":
         require(args.to != args.actor, "choose another recipient")
         require(args.kind != "question" or args.to != "team", "address a question to one owner")
         event["thread"] = event["id"]

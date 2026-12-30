@@ -84,6 +84,23 @@ across sessions. Stop and reconcile a damaged or incomplete history.
 Participant IDs and edit boundaries rely on cooperation. Anyone with access
 can read the records. Keep credentials and private payloads out of messages.
 
+### Optional local coordinator
+
+John can delegate a bounded plan through the [coordinator](docs/coordinator.md).
+The coordinator takes a nonblocking exclusive lock on the project state directory
+while running. This excludes another coordinator, not native host sessions.
+Each new plan pins the assignment revisions and input fingerprints. An ordinary
+claim is followed by a durable call reservation before launching a CLI process.
+A submission, question, peer answer or failure links back to that reservation.
+The assigned role retains authorship of replies. The runner records its own
+lifecycle events separately and never accepts work or updates sprint status.
+
+A stopped or expired worker keeps its claim until reconciled. For a hard crash,
+a reservation without a result is uncertain. Check the CLI, actual worktree
+and billing before recovering. Do not infer that the worker died when its
+coordinator did. Keep the full room history on handoff, including runner events.
+Move to another host only after stopping the coordinator and outstanding workers.
+
 ### Conversations
 
 Use `--as` with the assigned participant ID. For example, Dave can run
@@ -132,6 +149,86 @@ In read-only sessions skip all writes, including room updates and bus pruning.
    John can use `release fix-12 "Worker stopped, patch preserved" --claim 7`
    to requeue that assignment. The next claim has a new ID. Never blindly
    reclaim work on a timer or use a prior submission to finish a later attempt.
+
+### Assignment holds
+
+Commands below follow `python3 "$room" --project "$PWD" --as john`. Use
+`board` to read the actual `updated` and `claim` IDs. The numbers in examples
+are illustrative. Recheck before acting on a stale version. Use `--key` for
+identical retries. A retry receipt refers to the original event, so check the
+latest board before starting anything.
+
+| Command | Effect | How work resumes |
+|---|---|---|
+| `block fix "Test fixture missing" --at 8` | Technical obstacle | John records resolution using `resume fix "Fixture restored" --at 9` |
+| `defer fix "Owner postponed" --at 8` | Work deliberately set aside | Fresh owner approval |
+| `await-owner fix "Select the data contract" --at 8` | Owner decision needed | Fresh owner approval |
+| `cancel fix "Removed from scope" --at 8` | Closed without acceptance | Terminal. Replan dependent work explicitly |
+| `resume fix "Approved for this release" --at 9 --approval "Owner request, date and reference"` | Requeues a held task | Check prerequisites and take a fresh claim |
+
+John may hold or cancel a queued, active or submitted assignment. For active or
+submitted work, verify the worker stopped, reconcile any files, then also supply
+`--claim N`. These commands invalidate that claim and its submission. Earlier
+events remain available in the log. A blocked task can become deferred or
+awaiting-owner. A deferred or awaiting-owner assignment can only be resumed
+with approval or cancelled. Accepted and cancelled tasks stay closed. Only
+acceptance satisfies a dependency. Ordinary `release` is for immediate retry.
+
+The helper checks participant labels, versions and nonempty approval references.
+It cannot authenticate the user, verify consent, or stop a running process.
+John must verify the actual owner instruction. Never use a new assignment,
+a written memory or an automatic timeout to bypass a hold.
+
+### Knowledge records
+
+The numbered JSON events are the durable sources. No database, background job
+or state migration is needed. Keep Markdown summaries and reference the event
+IDs in handoffs. A record name is stable and unique across a project. Use a
+role prefix for specialist knowledge. All entries are visible to people with
+room access. Do not save secrets or sensitive user material.
+
+Example for a disposable room, using the actual event IDs and evidence from
+your project when working with real decisions.
+
+```bash
+python3 "$room" --project "$PWD" --as john remember csv-encoding "Read UTF-8" \
+  --kind decision --why "All samples used UTF-8" --alternative "Detection guessed incorrectly" \
+  --dissent "Tess wanted a wider sample" --source "Fixture report in PR 42" \
+  --revisit "New data supplier" --review-on 2027-06-01
+python3 "$room" --project "$PWD" --as john recall --name csv-encoding
+python3 "$room" --project "$PWD" --as tess flag csv-encoding "UTF-16 sample arrived" \
+  --source "Fixture B in PR 57" --at 14
+python3 "$room" --project "$PWD" --as john recall --name csv-encoding --history
+```
+
+- John curates shared `decision`, `preference`, `lesson` and `mistake` records.
+  Cite the owner's actual words or a dated reference for a preference. Each
+  primary role can store its own lessons and mistakes. John uses `--scope john`
+  for personal notes. Numbered copies return notes to their primary writer.
+- Supply a summary, `--why`, `--source` and `--revisit`. Repeat `--source`,
+  `--alternative` and `--dissent` for multiple items. Decision records require
+  alternatives and dissent, including an explicit statement when none was
+  recorded. `--source event:12` checks that event 12 exists. Recheck the
+  substance of the evidence yourself. Other references are free text.
+- A flag from any participant or the start of the UTC `--review-on` day marks
+  a record `review-needed`. John and specialists evaluate free-text revisit
+  conditions against actual changes. A flag never grants permission to act.
+- To correct or reaffirm a record, the author repeats the full `remember`
+  command with `--replaces N`, using the latest `updated` ID including flags.
+  Scope and kind stay fixed. To withdraw it, use
+  `retire csv-encoding "Importer removed" --source "PR 83" --at N`.
+  Retired versions remain in history. Restoring one requires an explicit new
+  version referencing the retirement. Concurrent stale writes are rejected.
+- `brief` returns open assignments, ready and held IDs, pending questions,
+  current guidance, review warnings and historical decision message IDs.
+  Specialists see their own assignments and relevant questions. John's brief
+  covers all assignments. Both include shared and own-role knowledge.
+  `--story` restricts work and includes project-wide plus story-local knowledge.
+- `recall` searches all roles by default. Combine `--role` (also includes team),
+  `--story`, `--name`, `--kind` and `--query`. Versions are resolved before
+  filtering. `--history` includes superseded and retired records. `--legacy`
+  also returns ordinary decision messages tagged `unverified`. Validate them
+  against current facts before adding any as structured guidance.
 
 ## Message Bus Protocol
 
