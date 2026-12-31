@@ -12,6 +12,10 @@ If a named specialist is unavailable, report the missing installation instead of
 pretending it ran. Specialist model defaults are configured in agent frontmatter;
 John uses the main session's model.
 
+After an update check the project or user agent files for the active scope.
+Use the refreshed definition on the next delegation. If the host still offers
+an obsolete role, pause that delegation and report the reload needed.
+
 When named peers expose SendMessage, give each a unique name and route questions
 directly. If Agent Teams is already available, use its teammate addresses and
 shared tasks for concurrent discussions. Supply each teammate the installed role

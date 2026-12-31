@@ -17,6 +17,30 @@ native host tools. Installed definitions contain all shared rules; OpenAI skills
 bundle role references for hosts without named custom agents. No source-checkout
 access is required at runtime. See README for model and destination configuration.
 
+## In-session updates
+
+In a trusted installed package, John runs the following checks automatically.
+Use the actual skill path and the main project root. The first command works
+before the room exists. The revision belongs to this conversation alone.
+
+```bash
+python3 "$skill/scripts/team.py" --project "$root" --as john orient
+python3 "$skill/scripts/team.py" --project "$root" --as john --seen "$revision" brief
+```
+
+`orient` returns the check directly. John's `brief` puts it first under
+`orientation`. An absent revision asks for orientation. A changed one requests
+reorientation. Only a verified matching revision returns `current`. Compare
+the generated inventory against actual managed files. Inspect `modified` for
+local overrides or an interrupted update before acknowledging a revision.
+Missing files or an unreadable inventory prevent verification. These hashes
+identify changes and do not authenticate an installation.
+
+Pass `--seen "$revision"` before John's write commands to reject a changed
+installation before opening the room. Older callers without the option remain
+compatible. The token stays out of room events and retry keys. Keep installs
+serialized with writers. A check cannot stop an already running worker.
+
 ## Shared-state ownership
 
 John is the sole writer of status and bus files. Specialists return their proposed

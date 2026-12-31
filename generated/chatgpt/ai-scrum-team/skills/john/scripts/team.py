@@ -45,7 +45,9 @@ def command_line(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True, type=Path, help="John's main project root")
     parser.add_argument("--as", dest="actor", required=True, type=person, help="assigned participant ID")
+    parser.add_argument("--seen", help="John's last verified package revision in this conversation")
     subs = parser.add_subparsers(dest="action", required=True)
+    subs.add_parser("orient", help="check John's installed package without opening the team room")
     knowledge.configure(subs, ROLES, identifier)
     for action in VIEWS:
         cmd = subs.add_parser(action)
@@ -384,7 +386,7 @@ def run(args, root, events, room):
             return sorted(inbox, key=lambda e: e.get("updated", e["id"]))
         return visible_messages(selected, mode) if args.action == "feed" else selected
 
-    request = {k: v for k, v in vars(args).items() if k != "project"}
+    request = {k: v for k, v in vars(args).items() if k not in ("project", "seen")}
     if args.action == "remember" and not args.scope:
         request["scope"] = "team" if args.actor == "john" else args.actor.split("-")[0]
     if args.action == "assign":
@@ -425,7 +427,31 @@ def run(args, root, events, room):
 
 def execute(args):
     root = args.project.resolve(strict=True)
-    return with_room(root, args.action in READS, lambda events, room: run(args, root, events, room))
+    require(args.actor == "john" or (args.action != "orient" and args.seen is None),
+            "only John checks the installed team revision")
+    check = None
+    if args.actor == "john" and (args.action in ("orient", "brief") or args.seen is not None):
+        try:
+            import orientation
+            check = orientation.check(root, args.seen)
+        except ImportError:
+            check = {"action": "unavailable", "instruction": "Check for a missing orientation helper."}
+        if args.action == "orient":
+            return check
+        if args.action not in READS:
+            require(check["action"] == "current", "team package changed or unavailable; reorient before writing")
+    result = with_room(root, args.action in READS, lambda events, room: run(args, root, events, room))
+    if args.actor == "john" and args.action == "brief":
+        # Put the signal first, even for pre-upgrade conversations calling the old syntax.
+        try:
+            import engineering
+            summary = engineering.summary(root)
+        except ImportError:
+            summary = {"error": "Check the installed engineering helpers"}
+        if summary is not None:
+            result["engineering"] = summary
+        return {"orientation": check, **result}
+    return result
 
 
 def with_room(root, read_only, operation):

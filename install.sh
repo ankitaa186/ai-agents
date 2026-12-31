@@ -171,9 +171,11 @@ for host in "${HOSTS[@]}"; do
     add_file "codex/skills/john/SKILL.md" "${skills}/john/SKILL.md"
   fi
   add_file "${host}/skills/john/references/coordinator.md" "${skills}/john/references/coordinator.md"
-  for helper in team.py knowledge.py dispatch.py dashboard.py dashboard.html plan.py coordinator.py; do
+  add_file "${host}/skills/john/references/engineering.md" "${skills}/john/references/engineering.md"
+  for helper in policy.py engineering.py investigation.py orientation.py team.py knowledge.py dispatch.py dashboard.py dashboard.html plan.py coordinator.py; do
     add_file "${host}/skills/john/scripts/${helper}" "${skills}/john/scripts/${helper}"
   done
+  add_file "${host}/skills/john/references/package.json" "${skills}/john/references/package.json"
 done
 
 # Decide state migration before any writes. Never merge two historical states.

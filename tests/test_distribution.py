@@ -83,6 +83,38 @@ class DistributionTests(unittest.TestCase):
             self.assertTrue((self.prefix / f".codex/agents/ai-scrum-{role}.toml").exists())
             self.assertTrue((self.prefix / f".agents/skills/john/references/{role}.md").exists())
 
+    def test_open_conversation_detects_same_version_package_update(self):
+        self.install(use_defaults=True)
+        (self.project / ".scrum").mkdir()
+        helpers = [self.project / folder / "skills/john/scripts/team.py"
+                   for folder in (".agents", ".claude")]
+
+        def brief(helper, *args):
+            output = subprocess.check_output(
+                [sys.executable, "-B", str(helper), "--project", str(self.project),
+                 "--as", "john", *args, "brief"], cwd=self.base)
+            return json.loads(output)["orientation"]
+
+        before = [brief(helper) for helper in helpers]
+        source = self.base / "next release"
+        for directory in ("agents", "shared", "adapters", "scripts", "docs"):
+            shutil.copytree(ROOT / directory, source / directory)
+        for name in ("install.sh", "VERSION", "LICENSE"):
+            shutil.copy(ROOT / name, source)
+        with (source / "agents/aria.md").open("a") as stream:
+            stream.write("\nUpdated architecture guidance.\n")
+        subprocess.run([sys.executable, str(source / "scripts/build.py")], check=True,
+                       capture_output=True)
+        self.install("--update", root=source, use_defaults=True)
+        for helper, last in zip(helpers, before):
+            current = brief(helper, "--seen", last["revision"])
+            self.assertEqual(current["action"], "reorient")
+            self.assertEqual(current["version"], last["version"])
+            self.assertEqual(current["modified"], [])
+            self.assertEqual(brief(helper, "--seen", current["revision"])["action"], "current")
+            self.assertEqual(brief(helper)["action"], "orient")
+        self.assertEqual(list((self.project / ".scrum").iterdir()), [])
+
     def test_update_preserves_customizations_and_other_agents(self):
         self.install("--target", "all")
         custom = self.prefix / ".codex/agents/ai-scrum-dave.toml"

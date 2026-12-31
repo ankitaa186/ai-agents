@@ -1,0 +1,26 @@
+{
+  "files": {
+    "agents/aria.md": "8b292020580f03918e59a28e6676e0c6edbe6a93061109f4b55127b1bd3f0235",
+    "agents/dave.md": "2aeccfed5895015e1ff9e4fa4a25e42377160fe51fab2a8f9c0d67fc23fd9488",
+    "agents/john.md": "4215ae2daa4184a23dfe04389e718e058ddc7c521a73f510e0bb96d6a7afac71",
+    "agents/penny.md": "cd7575b1b142738086826b52d6b053055de395336ca81182ead95174b8b22675",
+    "agents/remy.md": "c446cda3d2326a55fc313cbf3492352e6fbda80b7b7eff59c22325f195e9f01b",
+    "agents/tess.md": "3c7f7e02af90c42f5599bc1da35de47f840d64ceb345375f89bca7dbab4dbedc",
+    "skills/john/SKILL.md": "29bfb156f6f5e687a264e64865cda2a8c40bc37752080008cbc305f7d9e36cf7",
+    "skills/john/references/coordinator.md": "eaf51866c800d04d3d6e07c6367b2bd455f035bff120bb2b8f4b617817a5f8cf",
+    "skills/john/references/engineering.md": "f688130a4d5c1a5b7a2c04c9ebce96e9dd38f6c9238eaf09b6b57e25e08c170e",
+    "skills/john/scripts/coordinator.py": "a4986c9ff50ae5977f2e4ed377409a1cb98d2076a84d261f629daaaecb1f3ab4",
+    "skills/john/scripts/dashboard.html": "d81a440667f597a85a4ec907d1f2f997a64bcc87cc9f4b88405e695a78606521",
+    "skills/john/scripts/dashboard.py": "6b67abd53888db4bca7ff80559d3ea3497b6e1081b8750f45e0940177685aea3",
+    "skills/john/scripts/dispatch.py": "cdaffc3308dfd5bfb50999c9176d49edf50309c28c4b59d0242b37d44ecb6370",
+    "skills/john/scripts/engineering.py": "c0e832b59241c8540eb1b2fd7f51bac12c98d114cba3a7065a275f741eb52cc9",
+    "skills/john/scripts/investigation.py": "4af0248537c6da0af33026b3036e17982c1fcac3ac3bc883bc14d13c2ea1a18c",
+    "skills/john/scripts/knowledge.py": "ce22c1bb970ec4c0a55f8371bab3c14cd5b5590a3e9dc68e90d06d56381d7e06",
+    "skills/john/scripts/orientation.py": "d9731b75893d7d3405af16c1afd325674eb534ee843d4316922a08ef36705817",
+    "skills/john/scripts/plan.py": "4fee9bf58ec54032362ac4d087e0d78ec9ac66d8bdf39192bae81982c9f20e5c",
+    "skills/john/scripts/policy.py": "f1fb023cc173565fbc203d4da4692b04cc8eeccccd844204a4e060ff3dc58604",
+    "skills/john/scripts/team.py": "ccb116535d49876f635aab78813226407513610737b351d2f0c62d7b313417a9"
+  },
+  "host": "claude",
+  "version": "0.4.0"
+}

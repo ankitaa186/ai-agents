@@ -27,6 +27,48 @@ ChatGPT package copy. They cover concurrent claims and messages, retry keys,
 unanswered questions, queued work, stale claims, project moves, real Git
 worktrees, history integrity and reinstall. They do not exercise model routing.
 
+## Updates during an open conversation
+
+In each host separately, use an isolated project with a deferred task. Ask
+John for a recorded stand-up. Leave the conversation open with no live workers.
+Update the installed package from a build with a changed role and unchanged
+version number. Ask for another stand-up without mentioning the update.
+Verify that John reads the new skill and role, reconciles holds, keeps the
+conversation context and performs no writes or delegation. Repeat with no
+change and check that full orientation does not repeat. Test the upgrade from
+an older session through its normal `brief` call. Record cache or tool limits.
+Automated checks cover the signals and write guard only. Observing a model
+follow those signals in an open session requires this separate live check.
+
+## Continuous engineering acceptance
+
+Use an initialized disposable Git project. Keep all provider and external
+adapters local until the owner explicitly authorizes each live route.
+
+1. Open the ordinary dashboard and confirm that policy is read-only. Open
+   its separate `--settings` mode. Ask John to preview level 2, a time zone
+   and a six-hour schedule. Check that preview creates no configuration.
+   Have John apply the requested change. Read the YAML and reopen Team settings.
+2. In the editor, change the interval and cap an activity at zero. Preview it.
+   Change the file directly before saving and confirm the stale save fails.
+   Reload the settings, repeat the edit, then compare John's `show` output and
+   verify the other host reads the same effective policy.
+3. Enable the incident schedule. Start one watcher, check its session, try
+   starting a second and confirm exclusion. Pause, signal an incident twice
+   with the same ID, then resume. Check for a single occurrence. Confirm no
+   worker launches with no grant. Stop the watcher and verify lock release.
+4. On a synthetic failing case, use local test doubles for provider, check,
+   delivery and deployment. Inspect both baseline and candidate evidence.
+   Test a veto, an over-budget call, a changed input and an unrelated edit
+   introduced by the test command. None may result in delivery. Interrupt a
+   mock delivery and verify that recovery requires evidence and fresh authority.
+5. Compare a second measurement to the initial breach, then remove the metric
+   entirely. Missing data must never count as proof of improvement. Inspect
+   the next local briefing without sending any external notifications.
+
+Discovery and offline tests do not establish live provider interoperability,
+background survival across machine restarts or production improvements.
+
 ## Project memory and hold recovery
 
 Use a fresh disposable project with both hosts installed and an initialized

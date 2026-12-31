@@ -43,6 +43,84 @@ class TeamRoom(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             return json.loads(result.stdout)
 
+    def test_in_session_refresh_is_local_read_only_and_guarded(self):
+        initial = self.call("john", "brief")["orientation"]
+        self.assertEqual(initial["action"], "orient")
+        self.assertIn("SKILL.md", initial["instruction"])
+        seen = ("--seen", initial["revision"])
+        self.assertEqual(self.call("john", *seen, "orient")["action"], "current")
+        self.assertNotIn("orientation", self.call("tess", "brief"))
+        self.call("tess", *seen, "orient", fails="only John")
+        self.assertFalse((self.state / "room").exists())
+        sent = self.call("john", *seen, "send", "team", "Existing decision", "--key", "original")
+        self.assertNotIn("seen", sent)
+        task = self.call("john", "assign", "hold", "dave", "Wait", "--story", "1.1")
+        self.call("john", "defer", "hold", "Owner postponed", "--at", task["id"])
+        def snapshot():
+            return {file: (file.read_bytes(), file.stat().st_mtime_ns)
+                    for file in self.state.rglob("*") if file.is_file()}
+        original = snapshot()
+        skill = self.helpers[0].parents[1]
+        (skill / "SKILL.md.bak.1234").write_text("unrelated backup")
+        (skill / "SKILL.md").touch()
+        self.install("--update")
+        self.assertEqual(self.call("john", *seen, "brief")["orientation"]["action"], "current")
+        native = self.root / ".codex/agents/ai-scrum-dave.toml"
+        native.write_text(native.read_text() + "# customization\n")
+        self.install("--reuse")
+        after = self.call("john", *seen, "brief")
+        self.assertEqual(after["held"], ["hold"])
+        self.assertEqual(after["ready"], [])
+        refresh = after["orientation"]
+        self.assertEqual(refresh["action"], "reorient")
+        self.assertEqual(refresh["modified"], ["agents/" + native.name])
+        self.assertNotEqual(refresh["revision"], seen[1])
+        self.call("john", *seen, "send", "team", "stale", fails="reorient")
+        new = ("--seen", refresh["revision"])
+        self.assertEqual(self.call("john", *new, "orient")["action"], "current")
+        self.assertEqual(self.call("john", *seen, "orient")["action"], "reorient")
+        self.install("--update")
+        self.assertEqual(self.call("john", *new, "orient")["action"], "reorient")
+        self.assertEqual(self.call("john", *seen, "orient")["action"], "current")
+        self.assertEqual(self.call("john", *seen, "send", "team", "Existing decision",
+                                   "--key", "original"), sent)
+        self.assertEqual(snapshot(), original)
+
+    def test_orientation_is_per_host_and_works_before_boot(self):
+        self.status.unlink()
+        self.state.rmdir()
+        versions = []
+        for host, name in enumerate(("codex", "claude", "chatgpt")):
+            result = self.call("john", "orient", host=host)
+            self.assertEqual(result["host"], name)
+            self.assertEqual(result["modified"], [])
+            self.assertEqual(result["action"], "orient")
+            versions.append(result["revision"])
+        self.assertEqual(len(set(versions)), 3)
+        native = self.root / ".claude/agents/tess.md"
+        native.write_text(native.read_text() + "New guidance\n")
+        self.assertEqual(self.call("john", "--seen", versions[0], "orient")["action"], "current")
+        self.assertEqual(self.call("john", "--seen", versions[1], "orient", host=1)["action"],
+                         "reorient")
+        self.assertFalse(self.state.exists())
+
+    def test_unreadable_install_preserves_brief_and_stops_guarded_writes(self):
+        seen = ("--seen", self.call("john", "orient")["revision"])
+        skill = self.helpers[0].parents[1]
+        role = skill / "references/penny.md"
+        role.unlink()
+        role.symlink_to(self.status)
+        result = self.call("john", *seen, "brief")
+        self.assertEqual(result["orientation"]["action"], "incomplete")
+        self.assertEqual(result["orientation"]["missing"], ["skills/john/references/penny.md"])
+        self.assertEqual(result["latest"], 0)
+        (skill / "references/package.json").write_text("invalid json")
+        self.assertEqual(self.call("john", *seen, "orient")["action"], "unavailable")
+        (skill / "scripts/orientation.py").unlink()
+        self.assertEqual(self.call("john", "brief")["orientation"]["action"], "unavailable")
+        self.call("john", *seen, "visibility", "quiet", fails="reorient")
+        self.assertFalse((self.state / "room").exists())
+
     def test_cross_host_question_copy_reply_and_replay(self):
         self.assertEqual(self.call("john", "overview")["visibility"], "team-room")
         self.assertFalse((self.state / "room").exists())

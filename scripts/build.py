@@ -2,6 +2,7 @@
 """Render self-contained host packages using only the Python standard library."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -62,7 +63,9 @@ def render():
     metadata, john = read_role("john")
     helpers = [ROOT / "scripts/team.py", ROOT / "scripts/knowledge.py", ROOT / "adapters/dispatch.py",
                ROOT / "scripts/dashboard.py", ROOT / "scripts/dashboard.html",
-               ROOT / "scripts/coordinator.py", ROOT / "scripts/plan.py"]
+               ROOT / "scripts/coordinator.py", ROOT / "scripts/plan.py", ROOT / "scripts/orientation.py",
+               ROOT / "scripts/policy.py", ROOT / "scripts/engineering.py", ROOT / "scripts/investigation.py"]
+    version = (ROOT / "VERSION").read_text().strip()
     skill_meta = {key: metadata[key] for key in ("name", "description")}
     for host, base in (("claude", "claude"), ("codex", "codex"),
                        ("chatgpt", "chatgpt/ai-scrum-team")):
@@ -71,6 +74,7 @@ def render():
         for helper in helpers:
             files[f"{base}/skills/john/scripts/{helper.name}"] = helper.read_text()
         files[f"{base}/skills/john/references/coordinator.md"] = (ROOT / "docs/coordinator.md").read_text()
+        files[f"{base}/skills/john/references/engineering.md"] = (ROOT / "docs/engineering.md").read_text()
         if host != "claude":
             for name, (_, role_body) in roles.items():
                 files[f"{base}/skills/john/references/{name}.md"] = role_body
@@ -83,9 +87,15 @@ def render():
             compatibility["model"] = models["claude"] or "inherit"
             files["claude/agents/john.md"] = markdown(compatibility, body)
 
+        # Publish last in each install so a partial update is visible as drift.
+        inventory = {name[len(base) + 1:]: hashlib.sha256(text.encode()).hexdigest()
+                     for name, text in files.items() if name.startswith(base + "/")}
+        files[f"{base}/skills/john/references/package.json"] = json.dumps(
+            dict(host=host, version=version, files=inventory), indent=2, sort_keys=True) + "\n"
+
     manifest = {
         "name": "ai-scrum-team",
-        "version": (ROOT / "VERSION").read_text().strip(),
+        "version": version,
         "description": "John coordinates planning, implementation, review, and testing with five scrum specialists.",
         "author": {"name": "Ankit Agarwal"},
         "license": "Apache-2.0",

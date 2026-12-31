@@ -21,7 +21,7 @@ Already have this checkout? Run the following from `ai-agents`, replacing
 ./install.sh --project /dev/asdas
 ```
 
-Open the target project in a fresh session. In Codex, try the following prompts
+Open the target project. In Codex, try the following prompts
 one at a time. Use `/john` in Claude Code or select the John skill where available.
 
 ```text
@@ -202,8 +202,8 @@ git pull --ff-only
 ./install.sh --project /dev/asdas --status
 ```
 
-Choose **one** action. After an update, start a fresh session in the target
-project and ask John to recheck readiness.
+Choose **one** action. Finish or stop workers and the coordinator before
+replacing their files. You can keep the main conversation open.
 
 | Goal | Command |
 |------|---------|
@@ -215,6 +215,22 @@ project and ask John to recheck readiness.
 | Install both packages for your user across projects | `./install.sh --project /dev/asdas --scope user` |
 | Remove just the project Codex package | `./install.sh --project /dev/asdas --target codex --uninstall` |
 | Remove both project packages and keep project history | `./install.sh --project /dev/asdas --uninstall` |
+
+### Updates in an open conversation
+
+Continue speaking to John normally. On each John turn, before dispatch and at
+handoff, John checks the active installation against the revision last verified
+in this conversation. A change prompts him to reread the skill, check roles
+and tools, reconcile the team brief and continue within the original request.
+This check preserves holds and runs without starting workers or writing memory.
+It works even if the release number stays the same. Backups are ignored.
+
+The first upgrade reaches older conversations through their next installed
+`brief` call or when the host loads the new skill. An idle conversation cannot
+be interrupted. A host still using cached instructions that never reads the
+updated files may need a skill reload or a new session. With no trusted Python
+or file access John reports what he can verify. This checks local files only.
+It never fetches a release or changes host settings.
 
 ### Existing installations and repository scope
 
@@ -319,6 +335,28 @@ consent to unpriced calls and cannot participate in a dollar-capped plan.
 The call and time limits apply to both. A detached process can continue after
 a chat closes when the host permits. No service starts on install.
 
+### Configure schedules and autonomy
+
+Continuous engineering is opt-in for each project. Pick any of these options.
+They all read and update the same `.scrum/config.yaml`.
+
+1. **Ask John** in the project. For example, “John, enable level 2 in
+   America/Los_Angeles. Check health every six hours, review daily at
+   6 AM and brief me at 8 AM. Keep finance manual. Show the effective schedule.”
+2. **Use Team settings** in the private dashboard. Run
+   `python3 .agents/skills/john/scripts/dashboard.py --project . --settings`,
+   choose **Team settings**, preview the changes, then save.
+3. **Edit the YAML file** using the [configuration example](docs/engineering.md).
+   Check it with `python3 .agents/skills/john/scripts/engineering.py --project . show`.
+
+Substitute `.claude/skills/john/scripts` for a Claude-only installation.
+Levels range from 0 (manual) through observe, investigate, improve and deliver
+to 5 (operate). The lowest applicable cap wins. A saved schedule needs an
+explicitly started watcher or external timer. No model, edit or deployment
+is authorized by selecting a level. The [operating guide](docs/engineering.md)
+covers starting and stopping, numeric evidence, provider approvals, independent
+checks, adapter contracts, spending limits and interrupted work.
+
 ### Watch the team room
 
 Ask John to open the local dashboard or start it from an initialized project
@@ -336,7 +374,7 @@ disconnected browser labels its last snapshot and retries. Role counts reflect
 open assignments or messages sent in the selected story. They cannot establish
 whether a worker is online.
 
-The dashboard reads the existing room without starting agents or changing state.
+By default the dashboard reads the room without starting agents or changing state.
 It honors saved feed visibility. Task descriptions and evidence remain visible
 in all modes. Keep the link private, avoid forwarding the port, and press
 Ctrl+C to stop. The installer never starts a server.
@@ -598,8 +636,8 @@ See the [command guide](PROTOCOL.md#assignment-holds) for transitions and
 
 **Upgrading an existing team** — finish or stop workers, then run
 `./install.sh --project /dev/asdas --target all --scope project --update` from
-the source checkout, substituting your project. Restart both clients and check
-`brief` before resuming. [Older helpers](MIGRATION.md#assignment-holds-and-project-memory)
+the source checkout, substituting your project. Ensure the active client reads
+the updated `brief` before resuming. [Older helpers](MIGRATION.md#assignment-holds-and-project-memory)
 cannot enforce the new holds.
 
 ### Existing Markdown memory
@@ -695,8 +733,10 @@ bash -n install.sh
 | Personalities and role responsibilities | `agents/{name}.md` |
 | Shared state ownership and handoffs | `shared/coordination.md` |
 | Room, inboxes and assignment checks | `scripts/team.py` |
+| In-session installation checks | `scripts/orientation.py` |
 | Project and role knowledge | `scripts/knowledge.py` |
 | Coordinator and plan validation | `scripts/coordinator.py` and `scripts/plan.py` |
+| Scheduling, autonomy and approved investigations | `scripts/engineering.py`, `scripts/policy.py`, `scripts/investigation.py` |
 | Optional consultations | `adapters/dispatch.py` |
 | Local room dashboard | `scripts/dashboard.py` and `scripts/dashboard.html` |
 | Host invocation and delegation | `adapters/{claude,codex,chatgpt}.md` |

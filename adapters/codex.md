@@ -7,7 +7,8 @@ Use the host's available spawn, follow-up, and wait tools; never emit Claude's
 
 When supported, select installed custom agents named `ai-scrum-penny`,
 `ai-scrum-aria`, `ai-scrum-dave`, `ai-scrum-remy`, and `ai-scrum-tess`.
-If the host does not expose named custom agents, read only the needed role from
+If the host does not expose named custom agents or a cached definition cannot
+be verified after an update, read only the needed role from
 `references/{name}.md` beside this skill and include its complete instructions
 in a general subagent's assignment. Those files are bundled with this skill.
 Use role names as labels; labels alone do not load instructions.

@@ -74,6 +74,28 @@ summary small{margin:5px 0 0 18px;font:12px/1.5 var(--mono)}
 footer{margin:20px 0;color:var(--muted);font-size:13px}
 @media(max-width:1100px){#team{grid-template-columns:repeat(3,1fr)}.person{padding:12px 16px}.person:nth-child(3n){border-right:none}}
 @media(max-width:790px){.jump{display:block}.columns{grid-template-columns:1fr}.wrap,main{width:94%}#team{grid-template-columns:repeat(2,1fr)}.person{border:0;padding:10px 12px}article,section>.row{padding:15px}article{gap:9px}time{margin-left:0;font-size:11px}.avatar{width:30px;height:30px}.filters{width:100%}.filters select{min-width:0;flex:1}.wrap{font-size:15px}#connection{font-size:11px}main{padding-top:20px}#team{margin:17px 0}}
+#engineering{margin-bottom:20px}
+#engineering .meta{margin-top:3px}
+#engineering details{border-bottom:0}
+#settings{border-top:1px solid var(--line);padding:20px}
+#fields{margin:0;padding:0;min-width:0;border:0}
+#fields h3,#evidence h3{font-size:15px;margin:18px 0 8px}
+#settingsHint,#notice{color:var(--muted)}
+#notice[data-error]{color:#973e24}
+.settingsGrid,.job{display:grid;gap:12px;align-items:end}
+.settingsGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+.job{grid-template-columns:1.3fr 1fr .9fr 1fr 1.4fr 1fr;padding:12px 0;border-bottom:1px solid var(--line)}
+#fields label{font-size:13px;font-weight:600;min-width:0;display:grid;gap:5px}
+#fields .toggle{display:flex;align-items:center;padding:9px 0;gap:8px}
+#fields select,#fields input:not([type=checkbox]){width:100%;height:38px;padding:6px 8px;font:14px system-ui;color:inherit;background:white;border:1px solid #bfceca;border-radius:7px}
+#fields input[type=checkbox]{accent-color:#14664e;width:17px;height:17px;margin:0;flex-shrink:0}
+#actions[hidden]{display:none}
+#actions{margin-top:20px;justify-content:flex-start}
+#configure,#saveSettings{background:var(--leaf);color:white;border-color:var(--leaf)}
+#engineering button:disabled{opacity:.52;cursor:default}
+#evidence .row,#previewList .row{font-size:14px;gap:5px 14px;padding:8px 0;border-bottom:1px solid #edf2ef;overflow-wrap:anywhere}
+@media(max-width:940px){.job{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.job{grid-template-columns:repeat(2,minmax(0,1fr))}#settings{padding:15px}#evidence{padding:0 15px 16px}}
 </style>
 <header><div class="wrap">
 <div class="line"><span aria-hidden="true" class="logo"><i></i><i></i><i></i><i></i></span>Team room</div>
@@ -87,6 +109,20 @@ footer{margin:20px 0;color:var(--muted);font-size:13px}
 <select id="channel" aria-label="Filter conversations by channel"><option value="">All channels</option></select>
 </div></div>
 <div id="team" aria-label="Assignments by role"></div>
+<section id="engineering" aria-label="Continuous engineering">
+<div class="row"><div><h2>Continuous engineering</h2><div class="meta" id="health" role="status">Checking schedule…</div></div>
+<div class="line"><span id="worker" class="tag"></span><button id="configure" disabled>Team settings</button></div></div>
+<details id="history"><summary>Engineering health &amp; history</summary><div id="evidence" class="detail"></div></details>
+<div id="settings" hidden>
+<div class="row"><h2>Team settings</h2><button id="closeSettings">Close</button></div>
+<p id="settingsHint"></p>
+<fieldset id="fields"></fieldset>
+<div class="row" id="actions"><button id="previewSettings">Preview changes</button>
+<button id="saveSettings" disabled>Save settings</button></div>
+<p id="notice" role="status"></p>
+<div id="previewList"></div>
+</div>
+</section>
 <section id="coordinator" hidden aria-label="Coordinator status"></section>
 <section id="memory" hidden>
 <div class="row"><h2>Team knowledge</h2><span class="count" id="memory-count"></span></div>
@@ -97,7 +133,7 @@ footer{margin:20px 0;color:var(--muted);font-size:13px}
 <section id="assignments"><div class="row"><h2>Assignments</h2><a class="jump" href="#conversation">Conversations ↑</a><span id="score" class="count"></span></div>
 <div id="progress"><div id="bar"></div></div><div id="board"></div></section>
 </div>
-<footer>Read-only · Role counts reflect assignments, not online presence. Channel filters apply to conversations.</footer>
+<footer>Role counts reflect assignments, not online presence. Channel filters apply to conversations.</footer>
 </main>
 <script>
 'use strict'
@@ -264,5 +300,176 @@ async function refresh() {
   }
 }
 refresh()
+const friendly = key => title(key.replaceAll('_',' '))
+const fields = byId('fields'), settings = byId('settings'), save = byId('saveSettings')
+const previewList = byId('previewList'), evidence = byId('evidence')
+let health, draft, revision, previewed, generation=0
+const rowText = (parent,left,right) => {
+  const line=node('div',null,'row')
+  line.append(node('b',left),node('span',right))
+  parent.append(line)
+}
+function upcoming(container,schedule,config) {
+  for (const [name,entry] of Object.entries(schedule)) {
+    const cadence=config.schedules[name]
+    const at=entry.due?'Due now':entry.next?.replace('T',' ').slice(0,16) || 'On '+cadence.event
+    rowText(container,friendly(name),entry.level?health.levels[entry.level]+' · '+at:'Off')
+  }
+}
+function renderHealth(data) {
+  const e=data.config.engineering, u=data.usage, l=data.config.limits
+  const paused=e.paused || Date.parse(e.paused_until)>Date.now()
+  const state=!e.enabled?'Disabled':paused?'Paused':data.levels[e.autonomy_level]
+  byId('health').textContent=state+' · '+e.timezone+' · '+u.calls+'/'+l.daily_model_calls+' calls · '+u.investigations+'/'+l.daily_investigations+' investigations today'
+  byId('worker').textContent=data.watcher?.recent?'Scheduler active':data.watcher?'Check scheduler heartbeat':'Scheduler stopped'
+  byId('configure').disabled=false
+  byId('configure').textContent=data.editable?'Team settings':'View settings'
+  evidence.replaceChildren(node('p',u.reserved_cents+'¢ reserved · '+u.unpriced+' unpriced calls · '+data.review.length+' running or awaiting review'))
+  evidence.append(node('h3','Upcoming in '+e.timezone))
+  upcoming(evidence,data.schedule,data.config)
+  evidence.append(node('h3','Findings · first and latest measurements'))
+  if (!data.findings.length) evidence.append(node('p','No recorded threshold breaches.'))
+  for (const f of data.findings) rowText(evidence,friendly(f.job)+' / '+friendly(f.metric),f.baseline+' → '+f.value+' · '+f.hits+' breaches · '+(f.score?'Above threshold':'Within threshold'))
+  evidence.append(node('h3','Recent runs'))
+  if (!data.runs.length) evidence.append(node('p','No scheduled work recorded.'))
+  for (const r of data.runs) rowText(evidence,'#'+r.id+' '+friendly(r.job)+' · '+r.status,new Date(1000*r.started).toLocaleString()+' · '+r.detail)
+  for (const c of data.calls) rowText(evidence,'#'+c.run+' '+title(c.role),c.status+' · '+(c.cents==null?'Unpriced':c.cents+'¢ reserved'))
+  for (const g of data.grants) rowText(evidence,friendly(g.job),'Profile saved · '+g.digest.slice(0,12))
+}
+async function loadHealth() {
+  try {
+    const res=await fetch('engineering',{cache:'no-store'})
+    if (!res.ok) throw Error()
+    health=await res.json()
+    renderHealth(health)
+    if (!settings.hidden && revision!==health.revision) notify('Settings changed elsewhere. Close and reopen to reload.',true)
+  } catch {
+    byId('health').textContent='Settings unavailable. Check config.yaml and the project history.'
+    byId('configure').disabled=true
+    byId('worker').textContent='Status unknown'
+  }
+}
+function notify(text,error=false){
+  byId('notice').textContent=text
+  byId('notice').toggleAttribute('data-error',error)
+}
+function changed() {
+  generation++
+  previewed=null
+  save.disabled=true
+  previewList.replaceChildren()
+  notify('Preview to verify the effective levels before saving.')
+}
+function control(box,obj,key,label,options,type) {
+  const holder=node('label',label||friendly(key)), el=node(options?'select':'input')
+  const kind=typeof obj[key]
+  if (options) {
+    for(const [value,text] of Object.entries(options)) el.add(new Option(text,value))
+    el.value=obj[key]
+  } else if(kind==='boolean'){
+    el.type='checkbox';el.checked=obj[key];holder.className='toggle'
+  } else {
+    el.type=type || (kind==='number'?'number':'text')
+    el.value=obj[key]
+    if(kind==='number') el.min=0
+  }
+  el.oninput=()=>{
+    obj[key]=kind==='boolean'?el.checked:kind==='number'?(options?Number(el.value):el.valueAsNumber):el.value
+    changed()
+  }
+  if(kind==='boolean') holder.prepend(el)
+  else holder.append(el)
+  box.append(holder)
+  return el
+}
+function renderSettings(){
+  fields.replaceChildren()
+  fields.disabled=!health.editable
+  byId('actions').hidden=!health.editable
+  byId('settingsHint').textContent=health.editable?
+    'The lowest of the project, activity and schedule levels applies. Saving never starts the scheduler or approves a provider. Changes can invalidate approved profiles.':
+    'Read-only view. Ask John to open Team Settings with editing enabled.'
+  const choices=Object.fromEntries(health.levels.map((text,i)=>[i,i+' · '+text]))
+  const group=name=>{
+    const box=node('div',null,'settingsGrid')
+    fields.append(node('h3',name),box)
+    return box
+  }
+  const project=group('Project'), e=draft.engineering
+  control(project,e,'enabled','Enable schedules')
+  control(project,e,'autonomy_level','Project autonomy',choices)
+  control(project,e,'timezone','Time zone (IANA)')
+  control(project,e,'paused','Pause indefinitely')
+  control(project,e,'paused_until','Pause until (ISO with offset)')
+  control(project,e,'allow_unpriced_codex','Allow unpriced Codex')
+  fields.append(node('h3','Schedules'))
+  const areas=Object.fromEntries(Object.keys(draft.activity_levels).map(k=>[k,friendly(k)]))
+  for (const [name,job] of Object.entries(draft.schedules)) {
+    const box=node('div',null,'job')
+    const fill=()=>{
+      box.replaceChildren()
+      control(box,job,'enabled',friendly(name))
+      const key=['every','day','event'].find(k=>k in job)
+      const cadence=control(box,{mode:key},'mode','Repeat',{every:'Interval',day:'Weekly',event:'On event'})
+      cadence.oninput=()=>{
+        delete job[key]
+        job[cadence.value]={day:'monday',event:'deployment',every:'6h'}[cadence.value]
+        fill();changed()
+      }
+      const values=key==='day'?'monday tuesday wednesday thursday friday saturday sunday'.split(' '):
+        key==='event'?['deployment','incident']:['1h','2h','3h','4h','6h','8h','12h','24h',...Array.from({length:30},(_,i)=>(i+1)+'d')]
+      control(box,job,key,friendly(key),Object.fromEntries(values.map(v=>[v,title(v)])))
+      const clock=control(box,job,'time','Local time',null,'time')
+      clock.disabled=key==='event'
+      control(box,job,'area','Activity',areas)
+      control(box,job,'level','Level cap',choices)
+    }
+    fill();fields.append(box)
+  }
+  for(const [key,label] of [['activity_levels','Activity level caps'],['limits','Resource limits'],['permissions','Explicit permissions']]){
+    const box=group(label)
+    for (const k of Object.keys(draft[key])) control(box,draft[key],k,null,key==='activity_levels'?choices:null)
+  }
+}
+byId('configure').onclick=()=>{
+  generation++
+  revision=health.revision
+  draft=structuredClone(health.config)
+  settings.hidden=false
+  save.disabled=true
+  previewList.replaceChildren()
+  renderSettings()
+  notify('')
+  settings.scrollIntoView({block:'start'})
+}
+byId('closeSettings').onclick=()=>{generation++;settings.hidden=true}
+async function settingsRequest(action) {
+  const current=++generation
+  const config=action==='preview'?draft:previewed
+  save.disabled=true
+  try {
+    const res=await fetch('engineering',{method:'POST',headers:{'Content-Type':'application/json','X-Team-Settings':'1'},
+      body:JSON.stringify({action,revision,config})})
+    if(!res.ok) throw Error(await res.text())
+    const data=await res.json()
+    if (generation!==current) return
+    if(action==='preview'){
+      previewed=data.config
+      previewList.replaceChildren()
+      upcoming(previewList,data.schedule,previewed)
+      notify('Review effective levels and times in '+previewed.engineering.timezone+'.')
+      save.disabled=false
+    }else{
+      revision=data.revision
+      previewList.replaceChildren()
+      notify('Saved to .scrum/config.yaml. A running scheduler reads changes on its next check.')
+      await loadHealth()
+    }
+  }catch(error){if(current===generation) notify(error.message,true)}
+}
+byId('previewSettings').onclick=()=>settingsRequest('preview')
+save.onclick=()=>settingsRequest('save')
+loadHealth()
+setInterval(loadHealth,15000)
 </script>
 </html>

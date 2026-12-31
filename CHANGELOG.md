@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add opt-in continuous engineering. John, the private settings dashboard
+  and project YAML share schedules, autonomy caps and limits. Include a
+  local watcher, numeric health reports, deduplicated findings, bounded
+  specialist investigations and gated worktree, delivery and deployment adapters.
+
+- John checks the installed team on each active turn. A changed package
+  triggers read-only reorientation in the current conversation. Guarded
+  room writes reject a stale revision.
+
 - Add an optional local coordinator with plan previews, bounded parallel
   provider calls, direct question routing, isolated edit proposals, manual
   acceptance gates, a background mode and restart reconciliation. Show

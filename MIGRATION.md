@@ -98,7 +98,9 @@ The project path still selects the state to inspect and migrate.
 ./install.sh --project /dev/asdas --target claude --scope user --update
 ```
 
-Reopen the target project in a fresh session and ask John to check readiness.
+Keep the main conversation open. The next John turn using the updated skill
+or its installed `brief` picks up the change. A client still using only the old
+files may need a reload. See [in-session updates](README.md#updates-in-an-open-conversation).
 
 ## 2. Migrate per-project runtime data (automatic)
 
